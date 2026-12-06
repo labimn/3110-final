@@ -1,3 +1,4 @@
+
 /* SpendWise Clean Modern Interface */
 :root {
   --bg-page: #f8fafc;
@@ -588,10 +589,125 @@ article.goal .goal-actions {
   margin-top: 12px;
 }
 
+/* Transaction History */
+#transaction-history {
+  margin-top: 24px;
+  margin-bottom: 24px;
+}
+
+#transaction-history .card-header {
+  margin-bottom: 10px;
+}
+
+#transaction-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.transaction-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+}
+
+.transaction-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.transaction-description {
+  font-weight: 700;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.transaction-meta {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.transaction-amount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.transaction-amount.income {
+  color: var(--accent-emerald);
+}
+
+.transaction-amount.expense {
+  color: var(--accent-rose);
+}
+
+.transaction-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.transaction-actions .btn {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.transaction-empty {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  padding: 16px 0;
+}
+
+.btn-danger {
+  background: var(--accent-rose-bg);
+  border-color: #fecdd3;
+  color: var(--accent-rose);
+}
+
+.btn-danger:hover {
+  background: #ffe4e6;
+}
+
+.btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .status-msg {
   color: var(--primary);
   font-weight: 600;
   font-size: 0.9rem;
   min-height: 1.3em;
   margin: 10px 0;
+}
+
+@media (max-width: 640px) {
+  .transaction-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .transaction-actions {
+    width: 100%;
+  }
+
+  .transaction-actions .btn {
+    flex: 1;
+  }
+
+  .filter-group {
+    min-width: 100%;
+  }
+
+  .inline-form {
+    flex-direction: column;
+  }
 }

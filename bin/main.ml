@@ -1,3 +1,4 @@
+
 open Js_of_ocaml
 module S = Spendwise.Savings
 module T = Spendwise.Transaction
@@ -9,6 +10,7 @@ let goals = ref []
 let transactions = ref []
 let budgets = ref []
 let editing = ref None
+let editing_tx = ref None
 let profile_id = ref None
 let profiles_key = "spendwise-profiles"
 let profiles = ref []
@@ -68,6 +70,8 @@ let select id =
 
 let value id = Js.to_string (input id)##.value
 
+let select_value id = Js.to_string (select id)##.value
+
 let set_value id value = (input id)##.value := Js.string value
 
 let text node value = node##.textContent := Js.some (Js.string value)
@@ -98,7 +102,7 @@ let button ?(cls = "btn btn-primary") label callback =
 let money amount = Printf.sprintf "$%.2f" amount
 
 let current_period () =
-  match Js.to_string (select "analytics-period")##.value with
+  match select_value "analytics-period" with
   | "weekly" -> A.Weekly
   | "yearly" -> A.Yearly
   | _ -> A.Monthly
@@ -158,11 +162,15 @@ let render_dashboard () =
             let meta = node "div" "" in
             meta##.className := Js.string "category-meta";
             append meta (node "span" item.category);
-            append meta (node "span" (Printf.sprintf "%s (%.1f%%)" (money item.amount) item.percentage));
+            append meta
+              (node "span"
+                 (Printf.sprintf "%s (%.1f%%)" (money item.amount)
+                    item.percentage));
             append row meta;
             let bar = node "progress" "" in
             bar##setAttribute (Js.string "max") (Js.string "100");
-            bar##setAttribute (Js.string "value") (Js.string (string_of_float item.percentage));
+            bar##setAttribute (Js.string "value")
+              (Js.string (string_of_float item.percentage));
             append row bar;
             append bd_box row)
           summary.expenses_by_category;
@@ -193,14 +201,141 @@ let render_dashboard () =
           (fun (cat, (bs : B.summary)) ->
             let item = node "div" "" in
             item##.className := Js.string "budget-item";
-            let left = node "span" (cat ^ ": Spent " ^ money bs.spent ^ " · Remaining " ^ money bs.remaining) in
-            let (label_txt, badge_cls) = warning_badge bs.warning in
+            let left =
+              node "span"
+                (cat ^ ": Spent " ^ money bs.spent ^ " · Remaining "
+               ^ money bs.remaining)
+            in
+            let label_txt, badge_cls = warning_badge bs.warning in
             let right = node "span" label_txt in
             right##.className := Js.string badge_cls;
             append item left;
             append item right;
             append bg_box item)
           b_items
+
+(* Reset the transaction form after editing or cancelling. *)
+let reset_transaction_edit () =
+  editing_tx := None;
+  text (element "tx-submit") "Add Transaction";
+  (element "tx-cancel-edit")##setAttribute
+    (Js.string "hidden") (Js.string "")
+
+(* Display transactions after applying the search and filters. *)
+let rec render_transactions () =
+  let container = element "transaction-list" in
+  text container "";
+
+  let search_query = String.trim (value "transaction-search") in
+  let category = String.trim (value "transaction-category-filter") in
+  let date = String.trim (value "transaction-date-filter") in
+
+  let transaction_type =
+    match select_value "transaction-type-filter" with
+    | "income" -> Some T.Income
+    | "expense" -> Some T.Expense
+    | _ -> None
+  in
+
+  let category_filter =
+    if category = "" then None else Some category
+  in
+
+  let date_filter =
+    if date = "" then None else Some date
+  in
+
+  let filtered =
+    T.filter_transactions
+      ?date:date_filter
+      ?category:category_filter
+      ?transaction_type
+      !transactions
+    |> T.search_transactions search_query
+  in
+
+  if filtered = [] then
+    append container (node "p" "No transactions match your search or filters.")
+  else
+    List.iter
+      (fun (tx : T.transaction) ->
+        let card = node "article" "" in
+        card##.className := Js.string "transaction-item";
+
+        let heading = node "div" "" in
+        heading##.className := Js.string "transaction-heading";
+
+        append heading (node "h3" tx.description);
+
+        let type_label, type_class =
+          match tx.transaction_type with
+          | T.Income -> ("Income", "transaction-income")
+          | T.Expense -> ("Expense", "transaction-expense")
+        in
+
+        let badge = node "span" type_label in
+        badge##.className := Js.string type_class;
+        append heading badge;
+        append card heading;
+
+        let amount_text =
+          match tx.transaction_type with
+          | T.Income -> "+" ^ money tx.amount
+          | T.Expense -> "-" ^ money tx.amount
+        in
+
+        let details = node "div" "" in
+        details##.className := Js.string "transaction-details";
+        append details (node "span" tx.date);
+        append details (node "span" tx.category);
+        append details (node "strong" amount_text);
+        append card details;
+
+        let actions = node "div" "" in
+        actions##.className := Js.string "transaction-actions";
+
+        append actions
+          (button ~cls:"btn btn-outline btn-sm" "Edit" (fun () ->
+               editing_tx := Some tx.id;
+               set_value "tx-amount" (Printf.sprintf "%.2f" tx.amount);
+               set_value "tx-date" tx.date;
+               set_value "tx-category" tx.category;
+               set_value "tx-desc" tx.description;
+               (select "tx-type")##.value :=
+                 Js.string
+                   (match tx.transaction_type with
+                   | T.Income -> "income"
+                   | T.Expense -> "expense");
+               text (element "tx-submit") "Save Changes";
+               (element "tx-cancel-edit")##removeAttribute
+                 (Js.string "hidden");
+               (input "tx-amount")##focus;
+               message "Editing transaction. Update the fields and save."));
+
+        append actions
+          (button ~cls:"btn btn-outline btn-sm" "Delete" (fun () ->
+               if
+                 Js.to_bool
+                   (Dom_html.window##confirm
+                      (Js.string
+                         ("Delete transaction '" ^ tx.description ^ "'?")))
+               then
+                 match T.delete_transaction tx.id !transactions with
+                 | Error err -> message err
+                 | Ok updated ->
+                     transactions := updated;
+                     (match !editing_tx with
+                     | Some id when id = tx.id ->
+                         reset_transaction_edit ()
+                     | _ -> ());
+                     (* Update the dashboard and list directly. *)
+                     render_dashboard ();
+                     render_transactions ();
+                     message "Transaction deleted successfully."));
+
+        append card actions;
+        append container card)
+      filtered
 
 let reset_form () =
   editing := None;
@@ -220,11 +355,14 @@ let rec apply result =
 
 and render () =
   render_dashboard ();
+  render_transactions ();
+
   let container = element "goals" in
   text container "";
   if !goals = [] then
     append container
       (node "p" "No savings goals created yet. Use the form above to add one.");
+
   List.iter
     (fun goal ->
       let card = node "article" "" in
@@ -238,17 +376,18 @@ and render () =
            | Some date -> "Deadline: " ^ date));
       append card
         (node "p"
-           (Printf.sprintf "%s saved of %s · %s remaining" (money p.saved)
-              (money (S.target goal))
-              (money p.remaining)));
+           (Printf.sprintf "%s saved of %s · %s remaining"
+              (money p.saved) (money (S.target goal)) (money p.remaining)));
       let bar = node "progress" "" in
       bar##setAttribute (Js.string "max") (Js.string "100");
-      bar##setAttribute (Js.string "value") (Js.string (string_of_float p.percent));
+      bar##setAttribute (Js.string "value")
+        (Js.string (string_of_float p.percent));
       append card bar;
       append card
         (node "p"
            (Printf.sprintf "%.1f%% complete%s" p.percent
               (if p.complete then " — Goal Reached! 🎉" else "")));
+
       let label = node "label" "Contribution amount ($)" in
       let amount = Dom_html.createInput document in
       amount##setAttribute (Js.string "type") (Js.string "number");
@@ -257,6 +396,7 @@ and render () =
       amount##setAttribute (Js.string "placeholder") (Js.string "25.00");
       append label amount;
       append card label;
+
       append card
         (button ~cls:"btn btn-primary btn-sm" "Add Contribution" (fun () ->
              match T.parse_amount (Js.to_string amount##.value) with
@@ -264,6 +404,7 @@ and render () =
              | Ok amount ->
                  apply (S.contribute (S.id goal) ~amount !goals);
                  save_current_profile (S.string_of_goals !goals)));
+
       append card
         (node "p"
            ("Contributions: "
@@ -271,8 +412,10 @@ and render () =
            match S.contributions goal with
            | [] -> "None yet"
            | amounts -> String.concat ", " (List.map money amounts)));
+
       let actions = node "div" "" in
       actions##.className := Js.string "goal-actions";
+
       append actions
         (button ~cls:"btn btn-outline btn-sm" "Edit" (fun () ->
              editing := Some (S.id goal);
@@ -284,6 +427,7 @@ and render () =
              (element "cancel-edit")##removeAttribute (Js.string "hidden");
              (input "goal-name")##focus;
              message "Editing this goal."));
+
       append actions
         (button ~cls:"btn btn-outline btn-sm" "Delete" (fun () ->
              if
@@ -296,6 +440,7 @@ and render () =
                if !editing = Some (S.id goal) then reset_form ();
                apply (S.delete_goal (S.id goal) !goals);
                save_current_profile (S.string_of_goals !goals))));
+
       append card actions;
       append container card)
     !goals
@@ -329,20 +474,42 @@ let add_quick_tx () =
   match
     ( T.parse_amount (value "tx-amount"),
       T.parse_date (value "tx-date"),
-      T.parse_transaction_type (Js.to_string (select "tx-type")##.value),
+      T.parse_transaction_type (select_value "tx-type"),
       T.parse_text "Category" (value "tx-category"),
       T.parse_text "Description" (value "tx-desc") )
   with
   | Ok amount, Ok date, Ok tx_type, Ok category, Ok description -> (
-      let id = T.next_transaction_id !transactions in
-      let tx = T.create_transaction id amount date description category tx_type in
-      match T.add_transaction tx !transactions with
+      let was_editing = !editing_tx <> None in
+
+      let id =
+        match !editing_tx with
+        | Some existing_id -> existing_id
+        | None -> T.next_transaction_id !transactions
+      in
+
+      let tx =
+        T.create_transaction id amount date description category tx_type
+      in
+
+      let result =
+        match !editing_tx with
+        | Some existing_id ->
+            T.edit_transaction existing_id tx !transactions
+        | None -> T.add_transaction tx !transactions
+      in
+
+      match result with
       | Error err -> message err
       | Ok updated ->
           transactions := updated;
           set_value "tx-amount" "";
-          render_dashboard ();
-          message "Transaction added successfully.")
+          reset_transaction_edit ();
+          render ();
+          message
+            (if was_editing then
+               "Transaction updated successfully."
+             else
+               "Transaction added successfully."))
   | Error err, _, _, _, _
   | _, Error err, _, _, _
   | _, _, Error err, _, _
@@ -385,6 +552,7 @@ let rec open_profile name =
   (element "profile-panel")##setAttribute (Js.string "hidden") (Js.string "");
   (element "app")##removeAttribute (Js.string "hidden");
   text (element "current-profile") ("Profile: " ^ name);
+
   let file_string = load_file storage_file id in
   if file_string = "" then
     message "New profile loaded. Try adding a transaction or goal!"
@@ -394,6 +562,7 @@ let rec open_profile name =
            match S.load_goal line with
            | Error error -> message error
            | Ok goal -> apply (S.add_goal goal !goals));
+
   render ()
 
 and render_profiles () =
@@ -404,7 +573,9 @@ and render_profiles () =
   else
     List.iter
       (fun name ->
-        let b = button ~cls:"btn btn-outline" name (fun () -> open_profile name) in
+        let b =
+          button ~cls:"btn btn-outline" name (fun () -> open_profile name)
+        in
         append container b)
       !profiles
 
@@ -425,6 +596,7 @@ let () =
   if load_file storage_file "default" <> "" && not (profile_exists "default") then (
     profiles := "default" :: !profiles;
     save_profiles !profiles);
+
   render_profiles ();
 
   let create_form =
@@ -432,6 +604,7 @@ let () =
       (Dom_html.CoerceTo.form (element "create-profile-form"))
       (fun () -> failwith "Missing create profile form")
   in
+
   create_form##.onsubmit :=
     Dom_html.handler (fun _ ->
         let name = value "new-profile-name" in
@@ -444,6 +617,7 @@ let () =
       (Dom_html.CoerceTo.form (element "goal-form"))
       (fun () -> failwith "Missing goal form")
   in
+
   form##.onsubmit :=
     Dom_html.handler (fun _ ->
         save ();
@@ -454,6 +628,7 @@ let () =
       (Dom_html.CoerceTo.form (element "quick-tx-form"))
       (fun () -> failwith "Missing quick tx form")
   in
+
   tx_form##.onsubmit :=
     Dom_html.handler (fun _ ->
         add_quick_tx ();
@@ -464,23 +639,59 @@ let () =
       (Dom_html.CoerceTo.form (element "quick-budget-form"))
       (fun () -> failwith "Missing quick budget form")
   in
+
   budget_form##.onsubmit :=
     Dom_html.handler (fun _ ->
         add_quick_budget ();
         Js._false);
 
   click (element "refresh-analytics") render_dashboard;
+
   (select "analytics-period")##.onchange :=
     Dom_html.handler (fun _ ->
         render_dashboard ();
         Js._false);
+
+  (* Refresh the transaction list whenever a filter changes. *)
+  (input "transaction-search")##.onchange :=
+    Dom_html.handler (fun _ ->
+        render_transactions ();
+        Js._false);
+
+  (input "transaction-category-filter")##.onchange :=
+    Dom_html.handler (fun _ ->
+        render_transactions ();
+        Js._false);
+
+  (input "transaction-date-filter")##.onchange :=
+    Dom_html.handler (fun _ ->
+        render_transactions ();
+        Js._false);
+
+  (select "transaction-type-filter")##.onchange :=
+    Dom_html.handler (fun _ ->
+        render_transactions ();
+        Js._false);
+
+  click (element "tx-cancel-edit") (fun () ->
+      reset_transaction_edit ();
+      set_value "tx-amount" "";
+      set_value "tx-date" "2026-11-20";
+      set_value "tx-category" "Food";
+      set_value "tx-desc" "Groceries";
+      (select "tx-type")##.value := Js.string "expense";
+      message "Transaction edit cancelled.");
+
   click (element "cancel-edit") (fun () ->
       reset_form ();
       message "Edit cancelled.");
+
   click (element "logout") (fun () ->
       goals := [];
       profile_id := None;
+      editing_tx := None;
       reset_form ();
+      reset_transaction_edit ();
       (element "app")##setAttribute (Js.string "hidden") (Js.string "");
       (element "profile-panel")##removeAttribute (Js.string "hidden");
       render_profiles ();

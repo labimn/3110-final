@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 
@@ -73,7 +74,6 @@
       <section id="dashboard-panel" class="card">
         <div class="card-header">
           <h2>Dashboard &amp; Financial Analytics</h2>
-          
         </div>
 
         <!-- Controls / Period Filter -->
@@ -129,7 +129,10 @@
                 <label for="tx-desc">Description</label>
                 <input id="tx-desc" value="Groceries" placeholder="Notes or item name" required>
               </div>
-              <button type="submit" class="btn btn-primary">Add Transaction</button>
+              <div class="btn-group">
+                <button id="tx-submit" type="submit" class="btn btn-primary">Add Transaction</button>
+                <button id="tx-cancel-edit" type="button" class="btn btn-outline" hidden>Cancel Edit</button>
+              </div>
             </form>
           </div>
 
@@ -154,6 +157,44 @@
           </div>
         </div>
 
+        <!-- Transaction History -->
+        <section id="transaction-history" class="panel-box full-width">
+          <div class="card-header">
+            <h2>Transaction History</h2>
+          </div>
+          <p class="form-hint">Search, filter, edit, or delete your transactions.</p>
+
+          <div class="filter-toolbar">
+            <div class="filter-group">
+              <label for="transaction-search">Search Description</label>
+              <input id="transaction-search" type="text" placeholder="Search transactions...">
+            </div>
+
+            <div class="filter-group">
+              <label for="transaction-category-filter">Category</label>
+              <input id="transaction-category-filter" type="text" placeholder="e.g. Food">
+            </div>
+
+            <div class="filter-group">
+              <label for="transaction-date-filter">Date</label>
+              <input id="transaction-date-filter" type="date">
+            </div>
+
+            <div class="filter-group">
+              <label for="transaction-type-filter">Type</label>
+              <select id="transaction-type-filter">
+                <option value="all">All Types</option>
+                <option value="income">Income</option>
+                <option value="expense">Expense</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="transaction-list" aria-live="polite">
+            <p class="form-hint">No transactions to display yet.</p>
+          </div>
+        </section>
+
         <!-- Analytics Visualizations & Budgets -->
         <div class="analytics-panels">
           <div class="panel-box">
@@ -172,7 +213,6 @@
       <section class="card" aria-labelledby="savings-heading">
         <div class="card-header">
           <h2 id="savings-heading">Savings Goals</h2>
-          
         </div>
         <p class="form-hint">Set targets, log contributions, and track progress towards your goals independently of monthly expenses.</p>
 
