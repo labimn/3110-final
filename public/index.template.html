@@ -4,80 +4,201 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SpendWise · Savings goals &amp; Dashboard</title>
+  <title>SpendWise · Personal Financial Dashboard</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="main.js"></script>
 </head>
 
 <body>
-  <main>
-    <h1>SpendWise</h1>
-    <section id="profile-panel" aria-labelledby="profile-heading">
-      <h2 id="profile-heading">Choose a profile</h2>
-      <p>Profiles keep savings goals separate in this browser.</p>
-      <div id="profile-list" aria-label="Saved profiles"></div>
-      <form id="create-profile-form">
-        <label>New profile name <input id="new-profile-name" maxlength="40" required></label>
-        <button type="submit">Create profile</button>
-      </form>
-      <p id="profile-message" role="status" aria-live="polite"></p>
-    </section>
-    <section id="app" hidden>
-      <p id="current-profile"></p>
-      <button id="logout" type="button">Switch profile</button>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-logo">◈</span>
+        <span class="brand-title">SpendWise</span>
+      </div>
+      <span class="header-tag">CS 3110 Milestone 2</span>
+    </div>
+  </header>
 
-      <section id="dashboard-panel" aria-labelledby="dashboard-heading">
-        <h2 id="dashboard-heading">Dashboard &amp; financial analytics</h2>
-        <div>
-          <label>Period
+  <main>
+    <!-- Profile Selection Screen -->
+    <section id="profile-panel" class="card profile-card" aria-labelledby="profile-heading">
+      <div class="welcome-banner">
+        <h2>Welcome to SpendWise</h2>
+        <p class="subtitle">Select an existing profile or create a new one to explore the interactive dashboard.</p>
+      </div>
+
+      <div class="section-block">
+        <label class="block-label">Saved Profiles</label>
+        <div id="profile-list" aria-label="Saved profiles"></div>
+      </div>
+
+      <hr class="divider">
+
+      <div class="section-block">
+        <label class="block-label">Create a New Profile</label>
+        <form id="create-profile-form" class="inline-form">
+          <input id="new-profile-name" maxlength="40" placeholder="e.g. Grader, Demo, Personal" required>
+          <button type="submit" class="btn btn-primary">Create &amp; Open Profile</button>
+        </form>
+      </div>
+      <p id="profile-message" class="status-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Main Dashboard & App -->
+    <section id="app" hidden>
+      <!-- Top Navigation / Profile Bar -->
+      <div class="nav-bar">
+        <div class="user-chip">
+          <span class="user-icon">👤</span>
+          <span id="current-profile">Profile: Grader</span>
+        </div>
+        <button id="logout" type="button" class="btn btn-outline btn-sm">Switch Profile</button>
+      </div>
+
+      <div class="grader-callout">
+        <div class="callout-header">
+          <strong>Getting started</strong>
+        </div>
+        <ol class="callout-list">
+          <li>Add income or expense transactions below, or switch the period and anchor date to update the totals, category breakdown, and monthly spending trend.</li>
+          <li>Set a monthly category budget to see spent vs. remaining amounts and limit status.</li>
+          <li>Create a savings goal and add contributions to track progress toward your target.</li>
+        </ol>
+      </div>
+
+      <p id="message" class="status-msg" role="status" aria-live="polite"></p>
+
+      <!-- Section: Dashboard & Financial Analytics -->
+      <section id="dashboard-panel" class="card">
+        <div class="card-header">
+          <h2>Dashboard &amp; Financial Analytics</h2>
+          
+        </div>
+
+        <!-- Controls / Period Filter -->
+        <div class="filter-toolbar">
+          <div class="filter-group">
+            <label for="analytics-period">Reporting Period</label>
             <select id="analytics-period">
-              <option value="weekly">Weekly (7 days)</option>
+              <option value="weekly">Weekly (7-day window)</option>
               <option value="monthly" selected>Monthly</option>
               <option value="yearly">Yearly</option>
             </select>
-          </label>
-          <label>Anchor date <input id="analytics-anchor" type="date" value="2026-11-20"></label>
-          <button id="refresh-analytics" type="button">Update dashboard</button>
+          </div>
+          <div class="filter-group">
+            <label for="analytics-anchor">Anchor Date</label>
+            <input id="analytics-anchor" type="date" value="2026-11-20">
+          </div>
+          <button id="refresh-analytics" type="button" class="btn btn-secondary">Update View</button>
         </div>
+
+        <!-- Analytics Overview Stats -->
         <div id="analytics-overview" aria-live="polite"></div>
-        <form id="quick-tx-form">
-          <label>Type
-            <select id="tx-type">
-              <option value="expense" selected>Expense</option>
-              <option value="income">Income</option>
-            </select>
-          </label>
-          <label>Amount ($) <input id="tx-amount" type="number" min="0.01" step="0.01" required></label>
-          <label>Date <input id="tx-date" type="date" value="2026-11-20" required></label>
-          <label>Category <input id="tx-category" value="Food" required></label>
-          <label>Description <input id="tx-desc" value="Groceries" required></label>
-          <button type="submit">Add transaction</button>
-        </form>
-        <form id="quick-budget-form">
-          <label>Month <input id="budget-month" value="2026-11" required></label>
-          <label>Category <input id="budget-category" value="Food" required></label>
-          <label>Limit ($) <input id="budget-limit" type="number" min="0.01" step="0.01" required></label>
-          <button type="submit">Set budget</button>
-        </form>
-        <div id="analytics-breakdown"></div>
-        <div id="analytics-trend"></div>
-        <div id="analytics-budgets"></div>
+
+        <!-- Two Column Forms: Add Transaction & Set Budget -->
+        <div class="form-grid">
+          <div class="form-box">
+            <h3>Add Transaction</h3>
+            <p class="form-hint">Records income or expenses and updates analytics instantly.</p>
+            <form id="quick-tx-form" class="stacked-form">
+              <div class="row-2">
+                <div>
+                  <label for="tx-type">Type</label>
+                  <select id="tx-type">
+                    <option value="expense" selected>Expense</option>
+                    <option value="income">Income</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="tx-amount">Amount ($)</label>
+                  <input id="tx-amount" type="number" min="0.01" step="0.01" placeholder="50.00" required>
+                </div>
+              </div>
+              <div class="row-2">
+                <div>
+                  <label for="tx-date">Date</label>
+                  <input id="tx-date" type="date" value="2026-11-20" required>
+                </div>
+                <div>
+                  <label for="tx-category">Category</label>
+                  <input id="tx-category" value="Food" placeholder="e.g. Food, Travel" required>
+                </div>
+              </div>
+              <div>
+                <label for="tx-desc">Description</label>
+                <input id="tx-desc" value="Groceries" placeholder="Notes or item name" required>
+              </div>
+              <button type="submit" class="btn btn-primary">Add Transaction</button>
+            </form>
+          </div>
+
+          <div class="form-box">
+            <h3>Set Monthly Budget</h3>
+            <p class="form-hint">Defines spending limits and triggers warning thresholds.</p>
+            <form id="quick-budget-form" class="stacked-form">
+              <div>
+                <label for="budget-month">Month (YYYY-MM)</label>
+                <input id="budget-month" value="2026-11" placeholder="YYYY-MM" required>
+              </div>
+              <div>
+                <label for="budget-category">Category</label>
+                <input id="budget-category" value="Food" placeholder="e.g. Food" required>
+              </div>
+              <div>
+                <label for="budget-limit">Limit Amount ($)</label>
+                <input id="budget-limit" type="number" min="0.01" step="0.01" placeholder="100.00" required>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Budget</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Analytics Visualizations & Budgets -->
+        <div class="analytics-panels">
+          <div class="panel-box">
+            <div id="analytics-breakdown"></div>
+          </div>
+          <div class="panel-box">
+            <div id="analytics-trend"></div>
+          </div>
+        </div>
+        <div class="panel-box full-width">
+          <div id="analytics-budgets"></div>
+        </div>
       </section>
 
-      <h2>Savings goals</h2>
-      <p>Set a target, record contributions, and track your progress.</p>
-      <p class="notice">Goals are stored locally in this browser. Clearing browser data will remove all saved goals.
-        Anyone with access to this browser can open these profiles. Contributions track savings separately from
-        transactions and your account balance.</p>
-      <form id="goal-form">
-        <label>Goal name <input id="goal-name" required></label>
-        <label>Target amount ($) <input id="goal-target" type="number" min="0.01" step="0.01" required></label>
-        <label>Deadline (optional) <input id="goal-deadline" type="date"></label>
-        <button id="save-goal" type="submit">Create goal</button>
-        <button id="cancel-edit" type="button" hidden>Cancel edit</button>
-      </form>
-      <p id="message" role="status" aria-live="polite"></p>
-      <section id="goals" aria-label="Your savings goals"></section>
+      <!-- Section: Savings Goals -->
+      <section class="card" aria-labelledby="savings-heading">
+        <div class="card-header">
+          <h2 id="savings-heading">Savings Goals</h2>
+          
+        </div>
+        <p class="form-hint">Set targets, log contributions, and track progress towards your goals independently of monthly expenses.</p>
+
+        <form id="goal-form" class="stacked-form goal-create-form">
+          <div class="row-3">
+            <div>
+              <label for="goal-name">Goal Name</label>
+              <input id="goal-name" placeholder="e.g. Laptop, Spring Break" required>
+            </div>
+            <div>
+              <label for="goal-target">Target ($)</label>
+              <input id="goal-target" type="number" min="0.01" step="0.01" placeholder="500.00" required>
+            </div>
+            <div>
+              <label for="goal-deadline">Deadline (Optional)</label>
+              <input id="goal-deadline" type="date">
+            </div>
+          </div>
+          <div class="btn-group">
+            <button id="save-goal" type="submit" class="btn btn-primary">Create Goal</button>
+            <button id="cancel-edit" type="button" class="btn btn-outline" hidden>Cancel Edit</button>
+          </div>
+        </form>
+
+        <div id="goals" class="goals-grid" aria-label="Your savings goals"></div>
+      </section>
     </section>
   </main>
 </body>

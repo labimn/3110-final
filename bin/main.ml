@@ -87,9 +87,10 @@ let click button callback =
         callback ();
         Js._false)
 
-let button label callback =
+let button ?(cls = "btn btn-primary") label callback =
   let result = Dom_html.createButton document in
   result##setAttribute (Js.string "type") (Js.string "button");
+  result##.className := Js.string cls;
   text result label;
   click result callback;
   result
@@ -102,11 +103,11 @@ let current_period () =
   | "yearly" -> A.Yearly
   | _ -> A.Monthly
 
-let warning_label = function
-  | B.Below_threshold -> "On track"
-  | B.Approaching_limit -> "Approaching limit (80%+)"
-  | B.At_limit -> "At limit"
-  | B.Over_limit -> "Over limit"
+let warning_badge = function
+  | B.Below_threshold -> ("On track", "pill-warning pill-ontrack")
+  | B.Approaching_limit -> ("Approaching limit (80%+)", "pill-warning pill-approaching")
+  | B.At_limit -> ("At limit", "pill-warning pill-over")
+  | B.Over_limit -> ("Over limit", "pill-warning pill-over")
 
 let render_dashboard () =
   let period = current_period () in
@@ -125,53 +126,80 @@ let render_dashboard () =
   | Ok summary ->
       let o = summary.overview in
       append ov_box (node "h3" ("Summary (" ^ summary.label ^ ")"));
-      append ov_box
-        (node "p"
-           (Printf.sprintf "Income: %s · Expenses: %s · Balance: %s"
-              (money o.total_income) (money o.total_expenses)
-              (money o.remaining_balance)));
-      append bd_box (node "h3" "Spending by category");
+
+      let stat_grid = node "div" "" in
+      stat_grid##.className := Js.string "stat-grid";
+
+      let make_stat title amt cls =
+        let card = node "div" "" in
+        card##.className := Js.string ("stat-card " ^ cls);
+        let lbl = node "div" title in
+        lbl##.className := Js.string "stat-label";
+        let val_node = node "div" (money amt) in
+        val_node##.className := Js.string "stat-value";
+        append card lbl;
+        append card val_node;
+        card
+      in
+
+      append stat_grid (make_stat "Total Income" o.total_income "income");
+      append stat_grid (make_stat "Total Expenses" o.total_expenses "expense");
+      append stat_grid (make_stat "Net Balance" o.remaining_balance "balance");
+      append ov_box stat_grid;
+
+      append bd_box (node "h3" "Spending by Category");
       if summary.expenses_by_category = [] then
-        append bd_box (node "p" "No expenses in this period yet.")
+        append bd_box (node "p" "No expenses logged for this period.")
       else
         List.iter
           (fun (item : A.category_breakdown) ->
             let row = node "div" "" in
+            row##.className := Js.string "category-row";
+            let meta = node "div" "" in
+            meta##.className := Js.string "category-meta";
+            append meta (node "span" item.category);
+            append meta (node "span" (Printf.sprintf "%s (%.1f%%)" (money item.amount) item.percentage));
+            append row meta;
             let bar = node "progress" "" in
             bar##setAttribute (Js.string "max") (Js.string "100");
-            bar##setAttribute (Js.string "value")
-              (Js.string (string_of_float item.percentage));
-            append row
-              (node "p"
-                 (Printf.sprintf "%s: %s (%.1f%%)" item.category
-                    (money item.amount) item.percentage));
+            bar##setAttribute (Js.string "value") (Js.string (string_of_float item.percentage));
             append row bar;
             append bd_box row)
           summary.expenses_by_category;
-      append tr_box (node "h3" "Monthly spending trend");
+
+      append tr_box (node "h3" "Monthly Spending Trend");
       let trend = A.monthly_spending_trend !transactions in
       if trend = [] then
-        append tr_box (node "p" "No monthly expense history yet.")
+        append tr_box (node "p" "No transaction history yet.")
       else
         List.iter
           (fun (ym, amt) ->
-            append tr_box (node "p" (ym ^ ": " ^ money amt)))
+            let pill = node "div" "" in
+            pill##.className := Js.string "trend-pill";
+            append pill (node "strong" ym);
+            append pill (node "span" (money amt));
+            append tr_box pill)
           trend;
+
       let month_str =
         if String.length anchor >= 7 then String.sub anchor 0 7 else "2026-11"
       in
-      append bg_box (node "h3" ("Budgets (" ^ month_str ^ ")"));
+      append bg_box (node "h3" ("Monthly Budget Status (" ^ month_str ^ ")"));
       let b_items = A.budget_overview ~month:month_str !budgets !transactions in
       if b_items = [] then
-        append bg_box (node "p" "No budgets set for this month.")
+        append bg_box (node "p" "No category budgets set for this month.")
       else
         List.iter
           (fun (cat, (bs : B.summary)) ->
-            append bg_box
-              (node "p"
-                 (Printf.sprintf "%s: spent %s, remaining %s [%s]" cat
-                    (money bs.spent) (money bs.remaining)
-                    (warning_label bs.warning))))
+            let item = node "div" "" in
+            item##.className := Js.string "budget-item";
+            let left = node "span" (cat ^ ": Spent " ^ money bs.spent ^ " · Remaining " ^ money bs.remaining) in
+            let (label_txt, badge_cls) = warning_badge bs.warning in
+            let right = node "span" label_txt in
+            right##.className := Js.string badge_cls;
+            append item left;
+            append item right;
+            append bg_box item)
           b_items
 
 let reset_form () =
@@ -179,7 +207,7 @@ let reset_form () =
   List.iter
     (fun id -> set_value id "")
     [ "goal-name"; "goal-target"; "goal-deadline" ];
-  text (element "save-goal") "Create goal";
+  text (element "save-goal") "Create Goal";
   (element "cancel-edit")##setAttribute (Js.string "hidden") (Js.string "")
 
 let rec apply result =
@@ -187,7 +215,7 @@ let rec apply result =
   | Error error -> message error
   | Ok updated ->
       goals := updated;
-      message "Saved for this session.";
+      message "Changes saved.";
       render ()
 
 and render () =
@@ -196,7 +224,7 @@ and render () =
   text container "";
   if !goals = [] then
     append container
-      (node "p" "No savings goals yet. Create your first goal above.");
+      (node "p" "No savings goals created yet. Use the form above to add one.");
   List.iter
     (fun goal ->
       let card = node "article" "" in
@@ -206,7 +234,7 @@ and render () =
       append card
         (node "p"
            (match S.deadline goal with
-           | None -> "No deadline"
+           | None -> "Deadline: None"
            | Some date -> "Deadline: " ^ date));
       append card
         (node "p"
@@ -215,24 +243,22 @@ and render () =
               (money p.remaining)));
       let bar = node "progress" "" in
       bar##setAttribute (Js.string "max") (Js.string "100");
-      bar##setAttribute (Js.string "value")
-        (Js.string (string_of_float p.percent));
-      bar##setAttribute (Js.string "aria-label")
-        (Js.string (S.name goal ^ " savings progress"));
+      bar##setAttribute (Js.string "value") (Js.string (string_of_float p.percent));
       append card bar;
       append card
         (node "p"
            (Printf.sprintf "%.1f%% complete%s" p.percent
-              (if p.complete then " — Goal reached!" else "")));
-      let label = node "label" "Contribution amount ($) " in
+              (if p.complete then " — Goal Reached! 🎉" else "")));
+      let label = node "label" "Contribution amount ($)" in
       let amount = Dom_html.createInput document in
       amount##setAttribute (Js.string "type") (Js.string "number");
       amount##setAttribute (Js.string "min") (Js.string "0.01");
       amount##setAttribute (Js.string "step") (Js.string "0.01");
+      amount##setAttribute (Js.string "placeholder") (Js.string "25.00");
       append label amount;
       append card label;
       append card
-        (button "Add contribution" (fun () ->
+        (button ~cls:"btn btn-primary btn-sm" "Add Contribution" (fun () ->
              match T.parse_amount (Js.to_string amount##.value) with
              | Error error -> message error
              | Ok amount ->
@@ -245,19 +271,21 @@ and render () =
            match S.contributions goal with
            | [] -> "None yet"
            | amounts -> String.concat ", " (List.map money amounts)));
-      append card
-        (button "Edit" (fun () ->
+      let actions = node "div" "" in
+      actions##.className := Js.string "goal-actions";
+      append actions
+        (button ~cls:"btn btn-outline btn-sm" "Edit" (fun () ->
              editing := Some (S.id goal);
              set_value "goal-name" (S.name goal);
              set_value "goal-target" (Printf.sprintf "%.2f" (S.target goal));
              set_value "goal-deadline"
                (Option.value ~default:"" (S.deadline goal));
-             text (element "save-goal") "Save changes";
+             text (element "save-goal") "Save Changes";
              (element "cancel-edit")##removeAttribute (Js.string "hidden");
              (input "goal-name")##focus;
-             message "Editing this goal. Contributions will be preserved."));
-      append card
-        (button "Delete" (fun () ->
+             message "Editing this goal."));
+      append actions
+        (button ~cls:"btn btn-outline btn-sm" "Delete" (fun () ->
              if
                Js.to_bool
                  (Dom_html.window##confirm
@@ -268,6 +296,7 @@ and render () =
                if !editing = Some (S.id goal) then reset_form ();
                apply (S.delete_goal (S.id goal) !goals);
                save_current_profile (S.string_of_goals !goals))));
+      append card actions;
       append container card)
     !goals
 
@@ -313,7 +342,7 @@ let add_quick_tx () =
           transactions := updated;
           set_value "tx-amount" "";
           render_dashboard ();
-          message "Transaction added and dashboard updated.")
+          message "Transaction added successfully.")
   | Error err, _, _, _, _
   | _, Error err, _, _, _
   | _, _, Error err, _, _
@@ -341,7 +370,7 @@ let add_quick_budget () =
               budgets := updated;
               set_value "budget-limit" "";
               render_dashboard ();
-              message "Budget updated."))
+              message "Budget updated successfully."))
 
 let profile_exists name =
   List.exists
@@ -358,7 +387,7 @@ let rec open_profile name =
   text (element "current-profile") ("Profile: " ^ name);
   let file_string = load_file storage_file id in
   if file_string = "" then
-    message "No saved goals for this profile yet."
+    message "New profile loaded. Try adding a transaction or goal!"
   else
     String.split_on_char '\n' file_string
     |> List.iter (fun line ->
@@ -371,22 +400,20 @@ and render_profiles () =
   let container = element "profile-list" in
   text container "";
   if !profiles = [] then
-    append container (node "p" "No profiles yet. Create one below.")
+    append container (node "p" "No profiles saved yet.")
   else
     List.iter
       (fun name ->
-        let b = button name (fun () -> open_profile name) in
-        b##setAttribute (Js.string "style") (Js.string "margin-right: 8px; margin-bottom: 8px;");
+        let b = button ~cls:"btn btn-outline" name (fun () -> open_profile name) in
         append container b)
       !profiles
 
 let create_profile name =
   let clean_name = String.trim name in
   if clean_name = "" then
-    text (element "profile-message") "Enter a profile name."
+    text (element "profile-message") "Please enter a profile name."
   else if profile_exists clean_name then
-    text (element "profile-message")
-      "That profile already exists. Select it above."
+    text (element "profile-message") "Profile already exists. Select it above."
   else (
     profiles := !profiles @ [ clean_name ];
     save_profiles !profiles;
