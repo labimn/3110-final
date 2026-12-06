@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SpendWise · Savings goals</title>
+  <title>SpendWise · Savings goals &amp; Dashboard</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="main.js"></script>
 </head>
@@ -25,6 +25,45 @@
     <section id="app" hidden>
       <p id="current-profile"></p>
       <button id="logout" type="button">Switch profile</button>
+
+      <section id="dashboard-panel" aria-labelledby="dashboard-heading">
+        <h2 id="dashboard-heading">Dashboard &amp; financial analytics</h2>
+        <div>
+          <label>Period
+            <select id="analytics-period">
+              <option value="weekly">Weekly (7 days)</option>
+              <option value="monthly" selected>Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </label>
+          <label>Anchor date <input id="analytics-anchor" type="date" value="2026-11-20"></label>
+          <button id="refresh-analytics" type="button">Update dashboard</button>
+        </div>
+        <div id="analytics-overview" aria-live="polite"></div>
+        <form id="quick-tx-form">
+          <label>Type
+            <select id="tx-type">
+              <option value="expense" selected>Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
+          <label>Amount ($) <input id="tx-amount" type="number" min="0.01" step="0.01" required></label>
+          <label>Date <input id="tx-date" type="date" value="2026-11-20" required></label>
+          <label>Category <input id="tx-category" value="Food" required></label>
+          <label>Description <input id="tx-desc" value="Groceries" required></label>
+          <button type="submit">Add transaction</button>
+        </form>
+        <form id="quick-budget-form">
+          <label>Month <input id="budget-month" value="2026-11" required></label>
+          <label>Category <input id="budget-category" value="Food" required></label>
+          <label>Limit ($) <input id="budget-limit" type="number" min="0.01" step="0.01" required></label>
+          <button type="submit">Set budget</button>
+        </form>
+        <div id="analytics-breakdown"></div>
+        <div id="analytics-trend"></div>
+        <div id="analytics-budgets"></div>
+      </section>
+
       <h2>Savings goals</h2>
       <p>Set a target, record contributions, and track your progress.</p>
       <p class="notice">Goals are stored locally in this browser. Clearing browser data will remove all saved goals.

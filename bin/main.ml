@@ -1,8 +1,13 @@
 open Js_of_ocaml
 module S = Spendwise.Savings
+module T = Spendwise.Transaction
+module B = Spendwise.Budget
+module A = Spendwise.Analytics
 
 let document = Dom_html.document
 let goals = ref []
+let transactions = ref []
+let budgets = ref []
 let editing = ref None
 let profile_id = ref None
 let profiles_key = "spendwise-profiles"
@@ -10,40 +15,40 @@ let profiles = ref []
 
 let storage_file = "spendwise-goals.swg"
 
-(** We currently store the data in the browser's localStorage. This is persistent upon reloading and closing the browser. *)
+(* Store profile data in browser localStorage. *)
 let storage =
   Js.Optdef.get Dom_html.window##.localStorage (fun () ->
       failwith "Browser localStorage is unavailable")
 
-(** Builds the localStorage key for a profile, retaining the existing default key. *)
+(* Build localStorage key per profile. *)
 let storage_key key profile_id =
   if profile_id = "default" then key else key ^ ":" ^ profile_id
 
-(** Normalize the profile name internally *)
+(* Normalize profile names for keys. *)
 let profile_storage_id name = String.lowercase_ascii (String.trim name)
 
-(** Retrieves the saved goals document for a profile. *)
+(* Load saved goals text for a profile. *)
 let load_file key profile_id =
   let saved = storage##getItem (Js.string (storage_key key profile_id)) in
   if Js.Opt.test saved then
     Js.to_string (Js.Opt.get saved (fun () -> Js.string ""))
   else ""
 
-(** Save the complete goals document for a profile after every goal change with content. *)
+(* Save goals text for a profile. *)
 let save_file key profile_id content =
   storage##setItem (Js.string (storage_key key profile_id)) (Js.string content)
 
-(** Retrieves the currently active profile ID. *)
+(* Get active profile ID or fail if none is open. *)
 let get_current_profile () =
   match !profile_id with
   | Some id -> id
   | None -> failwith "No profile is open"
 
-(** Saves the current profile's data. *)
+(* Save current profile goals to localStorage. *)
 let save_current_profile content =
   save_file storage_file (get_current_profile ()) content
 
-(** Reads the data in profiles_key, formats it into a list of profile names. *)
+(* Load saved profile names. *)
 let load_profiles () =
   let saved = storage##getItem (Js.string profiles_key) in
   if Js.Opt.test saved then
@@ -53,49 +58,55 @@ let load_profiles () =
     |> List.filter (fun name -> name <> "")
   else []
 
-(** Saves the list of profile names to profiles_key *)
+(* Save profile names list. *)
 let save_profiles names =
   storage##setItem (Js.string profiles_key)
     (Js.string (String.concat "\n" names))
 
-(** Retrieves the DOM element with the given string id. *)
+(* Look up DOM element by ID. *)
 let element id = Dom_html.getElementById id
 
-(** Retrieves the input DOM element with the given string id. Raises Failure if given string id does not exist or cannot be coerced into an inputElement *)
+(* Look up form input element by ID. *)
 let input id =
   Js.Opt.get
     (Dom_html.CoerceTo.input (element id))
     (fun () -> failwith ("Missing input: " ^ id))
 
-(** Get the value of an input element as a string. *)
+(* Look up select element by ID. *)
+let select id =
+  Js.Opt.get
+    (Dom_html.CoerceTo.select (element id))
+    (fun () -> failwith ("Missing select: " ^ id))
+
+(* Read trimmed/raw input value. *)
 let value id = Js.to_string (input id)##.value
 
-(** Sets the value of the input with string id to value*)
+(* Set input value. *)
 let set_value id value = (input id)##.value := Js.string value
 
-(** Set the text of a DOM node to value. *)
+(* Set text content of a DOM node. *)
 let text node value = node##.textContent := Js.some (Js.string value)
 
-(** Append a child node to a parent node. *)
+(* Append child to parent node. *)
 let append parent child = Dom.appendChild parent child
 
-(** Returns a new DOM element with the given tag and text content. *)
+(* Create element with text content. *)
 let node tag content =
   let result = document##createElement (Js.string tag) in
   text result content;
   result
 
-(** Display value on the page*)
+(* Display status message on page. *)
 let message value = text (element "message") value
 
-(** Attach a callback function to a button's click event. *)
+(* Attach click handler to a DOM element. *)
 let click button callback =
   button##.onclick :=
     Dom_html.handler (fun _ ->
         callback ();
         Js._false)
 
-(** Create a button with the given label and click callback function. *)
+(* Create a button with label and click callback. *)
 let button label callback =
   let result = Dom_html.createButton document in
   result##setAttribute (Js.string "type") (Js.string "button");
@@ -103,10 +114,90 @@ let button label callback =
   click result callback;
   result
 
-(** Format a number as USD. *)
+(* Format float as USD currency. *)
 let money amount = Printf.sprintf "$%.2f" amount
 
-(** Clears the goal form and exit editing mode. *)
+(* Read selected period from dropdown. *)
+let current_period () =
+  match Js.to_string (select "analytics-period")##.value with
+  | "weekly" -> A.Weekly
+  | "yearly" -> A.Yearly
+  | _ -> A.Monthly
+
+(* Convert warning variant to readable label. *)
+let warning_label = function
+  | B.Below_threshold -> "On track"
+  | B.Approaching_limit -> "Approaching limit (80%+)"
+  | B.At_limit -> "At limit"
+  | B.Over_limit -> "Over limit"
+
+(* Render dashboard summary, category chart bars, trend, and budgets. *)
+let render_dashboard () =
+  let period = current_period () in
+  let anchor = value "analytics-anchor" in
+  let ov_box = element "analytics-overview" in
+  let bd_box = element "analytics-breakdown" in
+  let tr_box = element "analytics-trend" in
+  let bg_box = element "analytics-budgets" in
+  text ov_box "";
+  text bd_box "";
+  text tr_box "";
+  text bg_box "";
+  match A.summarize_period period ~anchor_date:anchor !transactions with
+  | Error err -> append ov_box (node "p" ("Analytics note: " ^ err))
+  | Ok summary ->
+      let o = summary.overview in
+      append ov_box (node "h3" ("Summary (" ^ summary.label ^ ")"));
+      append ov_box
+        (node "p"
+           (Printf.sprintf "Income: %s · Expenses: %s · Balance: %s"
+              (money o.total_income) (money o.total_expenses)
+              (money o.remaining_balance)));
+      append bd_box (node "h3" "Spending by category");
+      if summary.expenses_by_category = [] then
+        append bd_box (node "p" "No expenses in this period yet.")
+      else
+        List.iter
+          (fun (item : A.category_breakdown) ->
+            let row = node "div" "" in
+            let bar = node "progress" "" in
+            bar##setAttribute (Js.string "max") (Js.string "100");
+            bar##setAttribute (Js.string "value")
+              (Js.string (string_of_float item.percentage));
+            append row
+              (node "p"
+                 (Printf.sprintf "%s: %s (%.1f%%)" item.category
+                    (money item.amount) item.percentage));
+            append row bar;
+            append bd_box row)
+          summary.expenses_by_category;
+      append tr_box (node "h3" "Monthly spending trend");
+      let trend = A.monthly_spending_trend !transactions in
+      if trend = [] then
+        append tr_box (node "p" "No monthly expense history yet.")
+      else
+        List.iter
+          (fun (ym, amt) ->
+            append tr_box (node "p" (ym ^ ": " ^ money amt)))
+          trend;
+      let month_str =
+        if String.length anchor >= 7 then String.sub anchor 0 7 else "2026-11"
+      in
+      append bg_box (node "h3" ("Budgets (" ^ month_str ^ ")"));
+      let b_items = A.budget_overview ~month:month_str !budgets !transactions in
+      if b_items = [] then
+        append bg_box (node "p" "No budgets set for this month.")
+      else
+        List.iter
+          (fun (cat, (bs : B.summary)) ->
+            append bg_box
+              (node "p"
+                 (Printf.sprintf "%s: spent %s, remaining %s [%s]" cat
+                    (money bs.spent) (money bs.remaining)
+                    (warning_label bs.warning))))
+          b_items
+
+(* Reset goal form inputs and edit state. *)
 let reset_form () =
   editing := None;
   List.iter
@@ -115,7 +206,7 @@ let reset_form () =
   text (element "save-goal") "Create goal";
   (element "cancel-edit")##setAttribute (Js.string "hidden") (Js.string "")
 
-(** Applies a goal update. *)
+(* Apply goal result and refresh UI. *)
 let rec apply result =
   match result with
   | Error error -> message error
@@ -124,8 +215,9 @@ let rec apply result =
       message "Saved for this session.";
       render ()
 
-(** Renders the current savings goals and their controls. *)
+(* Render savings goals and dashboard sections. *)
 and render () =
+  render_dashboard ();
   let container = element "goals" in
   text container "";
   if !goals = [] then
@@ -167,9 +259,7 @@ and render () =
       append card label;
       append card
         (button "Add contribution" (fun () ->
-             match
-               Spendwise.Transaction.parse_amount (Js.to_string amount##.value)
-             with
+             match T.parse_amount (Js.to_string amount##.value) with
              | Error error -> message error
              | Ok amount ->
                  apply (S.contribute (S.id goal) ~amount !goals);
@@ -207,9 +297,9 @@ and render () =
       append container card)
     !goals
 
-(** Checks if the goal form is valid and creates or updates a savings goal. *)
+(* Create or update a savings goal from form inputs. *)
 let save () =
-  match Spendwise.Transaction.parse_amount (value "goal-target") with
+  match T.parse_amount (value "goal-target") with
   | Error error -> message error
   | Ok target -> (
       let name = value "goal-name" in
@@ -233,14 +323,63 @@ let save () =
           apply result;
           save_current_profile (S.string_of_goals !goals))
 
-(** Check if the given name is the name of an existing profile. *)
+(* Add a transaction from dashboard form and refresh analytics. *)
+let add_quick_tx () =
+  match
+    ( T.parse_amount (value "tx-amount"),
+      T.parse_date (value "tx-date"),
+      T.parse_transaction_type (Js.to_string (select "tx-type")##.value),
+      T.parse_text "Category" (value "tx-category"),
+      T.parse_text "Description" (value "tx-desc") )
+  with
+  | Ok amount, Ok date, Ok tx_type, Ok category, Ok description -> (
+      let id = T.next_transaction_id !transactions in
+      let tx = T.create_transaction id amount date description category tx_type in
+      match T.add_transaction tx !transactions with
+      | Error err -> message err
+      | Ok updated ->
+          transactions := updated;
+          set_value "tx-amount" "";
+          render_dashboard ();
+          message "Transaction added and dashboard updated.")
+  | Error err, _, _, _, _
+  | _, Error err, _, _, _
+  | _, _, Error err, _, _
+  | _, _, _, Error err, _
+  | _, _, _, _, Error err ->
+      message err
+
+(* Create or replace a monthly budget from dashboard form and refresh. *)
+let add_quick_budget () =
+  match T.parse_amount (value "budget-limit") with
+  | Error err -> message err
+  | Ok limit_val -> (
+      let m = value "budget-month" in
+      let cat = value "budget-category" in
+      match B.create_budget ~month:m ~category:cat ~limit:limit_val with
+      | Error err -> message err
+      | Ok new_b -> (
+          let res =
+            match B.get_budget ~month:m ~category:cat !budgets with
+            | Some _ -> B.edit_budget ~month:m ~category:cat new_b !budgets
+            | None -> B.add_budget new_b !budgets
+          in
+          match res with
+          | Error err -> message err
+          | Ok updated ->
+              budgets := updated;
+              set_value "budget-limit" "";
+              render_dashboard ();
+              message "Budget updated."))
+
+(* Check whether profile already exists. *)
 let profile_exists name =
   List.exists
     (fun existing ->
       profile_storage_id existing = profile_storage_id name)
     !profiles
 
-(** Opens the profile with the given name. Removes the profile panel and renders the data of the profile.*)
+(* Open a profile and render goals + dashboard. *)
 let rec open_profile name =
   let id = profile_storage_id name in
   profile_id := Some id;
@@ -259,7 +398,7 @@ let rec open_profile name =
            | Ok goal -> apply (S.add_goal goal !goals));
   render ()
 
-(** Goes through the list of profiles and appends them to the profile list container.*)
+(* Render profile buttons. *)
 and render_profiles () =
   let container = element "profile-list" in
   text container "";
@@ -269,7 +408,7 @@ and render_profiles () =
     (fun name -> append container (button name (fun () -> open_profile name)))
     !profiles
 
-(** Adds a new profile with the name provided and saves it to storage. *)
+(* Create a new profile and open it. *)
 let create_profile name =
   let name = String.trim name in
   if name = "" then
@@ -289,6 +428,16 @@ let () =
       (Dom_html.CoerceTo.form (element "goal-form"))
       (fun () -> failwith "Missing goal form")
   in
+  let tx_form =
+    Js.Opt.get
+      (Dom_html.CoerceTo.form (element "quick-tx-form"))
+      (fun () -> failwith "Missing quick tx form")
+  in
+  let budget_form =
+    Js.Opt.get
+      (Dom_html.CoerceTo.form (element "quick-budget-form"))
+      (fun () -> failwith "Missing quick budget form")
+  in
   profiles := load_profiles ();
   if load_file storage_file "default" <> "" && not (profile_exists "default") then (
     profiles := "default" :: !profiles;
@@ -298,20 +447,22 @@ let () =
     Dom_html.handler (fun _ ->
         save ();
         Js._false);
-  let create_form =
-    Js.Opt.get
-      (Dom_html.CoerceTo.form (element "create-profile-form"))
-      (fun () -> failwith "Missing create profile form")
-  in
-  create_form##.onsubmit :=
+  tx_form##.onsubmit :=
     Dom_html.handler (fun _ ->
-        create_profile (value "new-profile-name");
-        (input "new-profile-name")##.value := Js.string "";
+        add_quick_tx ();
+        Js._false);
+  budget_form##.onsubmit :=
+    Dom_html.handler (fun _ ->
+        add_quick_budget ();
+        Js._false);
+  click (element "refresh-analytics") render_dashboard;
+  (select "analytics-period")##.onchange :=
+    Dom_html.handler (fun _ ->
+        render_dashboard ();
         Js._false);
   click (element "cancel-edit") (fun () ->
       reset_form ();
       message "Edit cancelled.");
-  (* On logout clear the stored profile data and render the profile list *)
   click (element "logout") (fun () ->
       goals := [];
       profile_id := None;
