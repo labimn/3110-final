@@ -17,7 +17,7 @@ Team Members
 
 ## Part 1: Transaction Management
 
-Implemented the core transaction management functionality, allowing users to manage income and expense records.
+Implemented the core transaction management functionality, allowing users to manage income and expense records through the browser interface.
 
 ### Features
 
@@ -31,6 +31,10 @@ Implemented the core transaction management functionality, allowing users to man
 - Filter transactions by date, category, and transaction type.
 - Combine multiple filters in a single query.
 - Validate transaction amounts, dates, transaction types, and text fields.
+- Expose transaction creation, editing, deletion, searching, and filtering through the browser interface.
+
+
+Automatically reflect transaction changes in budget calculations.
 
 ### Transaction Data
 
@@ -68,6 +72,8 @@ Implemented the core budget logic for setting monthly spending limits by expense
 - Calculate total spending from expense transactions in the budget's month and category.
 - Calculate the remaining budget by subtracting spending from the limit. A negative balance shows how much the budget was exceeded.
 - Return a warning status when spending reaches 80% of the limit, meets the limit exactly, or exceeds it. The browser interface can use this status to display a message.
+- Display category spending progress bars and budget status indicators on the dashboard.
+- Automatically reflect transaction changes in budget calculations.
 
 ### Budget Data
 
@@ -85,6 +91,15 @@ Each budget stores the following information:
 - **`lib/budget.mli`**  
   Defines the public budget interface, including budget operations, spending summaries, and warning statuses.
 
+- ** `lib/analytics.ml` ** 
+Integrates budget information into dashboard summaries and calculates spending against monthly limits.
+
+- ** `bin/main.ml` ** 
+Connects budget operations to browser controls and displays category spending progress bars and budget status indicators.
+
+- ** `public/index.template.html and public/style.css`** 
+Provide the browser interface structure and styling for budget creation, management, and dashboard displays.
+
 ## Part 3: Savings Goals (Mina)
 
 Implemented the core savings goal functionality and browser controls, allowing users to manage multiple goals and track their contributions and progress.
@@ -98,6 +113,7 @@ Implemented the core savings goal functionality and browser controls, allowing u
 - Preserve contribution history when editing a goal.
 - Allow contributions above the target while capping displayed progress at 100% and remaining at zero.
 - Validate goal names, amounts, and deadlines, and use whole cents internally to avoid decimal completion errors.
+- Persist savings goals separately for each browser profile using localStorage.
 
 ### Savings Goal Data
 
@@ -135,7 +151,11 @@ The savings goal functionality is organized into the following files:
 
 ### Current Limitations and Integration
 
-Goals currently live in the browsers local storage memory and are saved on the browser meaning it is only stored locally. Seperate accounts hav not been implemented yet and such all users on the same browser have the same account. Contributions record allocations separately; they do not create expenses or deduct an account balance. The dashboard should consume `Savings.progress` without counting contributions again as spending.
+Savings goals are stored locally in the browser using localStorage and are saved separately for each named profile. However, profiles are not authenticated accounts, and data is not synchronized across devices.
+
+Transactions and budgets are currently stored in application memory rather than persisted, and are shared across profiles.
+
+Savings contributions are tracked independently from regular income and expenses. They do not automatically affect transaction records or account balances.
 
 ### Setup and checks
 
@@ -170,7 +190,8 @@ Implemented the core analytical calculations and period summaries for the financ
 - Break down expense spending by category, calculating exact expenditure amounts and percentage shares of total spending, sorted from highest to lowest.
 - Track chronological monthly spending trends grouped by year and month (`YYYY-MM`).
 - Connect active monthly budgets with real transaction data, displaying spending summaries and warning statuses (approaching limit, at limit, over limit).
-
+- Allow users to switch between weekly, monthly, and yearly reporting periods and select an anchor date.
+- Display category spending breakdowns, percentages, and progress bars through the browser dashboard.
 ### Analytics Data
 
 The analytics module introduces and works with the following data representations:
@@ -192,3 +213,36 @@ The dashboard and financial analytics functionality is organized into the follow
 
 - **`test/test_spendwise.ml`**  
   Contains automated tests verifying overview calculations, period filtering boundaries, category expense distributions, and monthly spending trends.
+
+- ** `bin/main.ml` ** 
+Connects analytics calculations to the browser dashboard and displays financial summaries, category breakdowns, and spending trends.
+
+- ** `public/index.template.html and public/style.css` ** 
+Provide the dashboard page structure and styling.
+
+## Part 5: User Profiles & Data Storage
+
+Implemented browser-based profile management and local data storage, allowing users to create and switch between named profiles.
+
+### Features
+
+- Create named user profiles.
+- Switch between existing profiles.
+- Store profile names in the browser's `localStorage`.
+- Store savings goals separately for each profile.
+- Load previously saved profile and savings goal data when the application is reopened.
+
+### Current Limitations
+
+- Profiles are named labels rather than authenticated accounts.
+- Transactions and budgets are currently stored in application memory and are not persisted across page reloads.
+- Transactions and budgets are shared across profiles rather than isolated by profile.
+- Data is stored locally in the browser and is not synchronized across devices.
+
+### Implementation Files
+
+- **`bin/main.ml`**  
+  Connects profile management and browser storage to the application.
+
+- **`test/test_parsing.ml`**  
+  Tests parsing and serialization of savings goal data for browser storage.

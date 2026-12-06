@@ -84,6 +84,52 @@ let test_load_goal_rejects_bad_rows _ =
   assert_bool "invalid date should fail"
     (Result.is_error (S.load_goal "1,B,500,2025-02-29,"))
 
+
+let test_load_goal_rejects_invalid_id _ =
+  assert_bool "non-numeric ID should fail"
+    (Result.is_error (S.load_goal "abc,A,500,2025-12-31,"));
+
+  assert_bool "negative ID should fail"
+    (Result.is_error (S.load_goal "-1,A,500,2025-12-31,"))
+
+let test_load_goal_rejects_invalid_target _ =
+  assert_bool "non-numeric target should fail"
+    (Result.is_error (S.load_goal "1,A,abc,2025-12-31,"));
+
+  assert_bool "zero target should fail"
+    (Result.is_error (S.load_goal "1,A,0,2025-12-31,"));
+
+  assert_bool "negative target should fail"
+    (Result.is_error (S.load_goal "1,A,-500,2025-12-31,"))
+
+let test_load_goal_rejects_invalid_contributions _ =
+  assert_bool "non-numeric contribution should fail"
+    (Result.is_error (S.load_goal "1,A,500,2025-12-31,abc"));
+
+  assert_bool "negative contribution should fail"
+    (Result.is_error (S.load_goal "1,A,500,2025-12-31,-100"))
+
+let test_multiple_goals_round_trip _ =
+  let goal1 =
+    Result.get_ok
+      (S.create_goal ~id:1 ~name:"Vacation" ~target:1000.
+         ~deadline:None)
+  in
+  let goal2 =
+    Result.get_ok
+      (S.create_goal ~id:2 ~name:"Car" ~target:5000.
+         ~deadline:None)
+  in
+  let saved = S.string_of_goals [goal1; goal2] in
+  let loaded =
+    List.map
+      (fun line -> Result.get_ok (S.load_goal line))
+      (String.split_on_char '\n' saved)
+  in
+  assert_equal 2 (List.length loaded);
+  assert_goal_equal goal1 (List.nth loaded 0);
+  assert_goal_equal goal2 (List.nth loaded 1)
+
 let tests =
   [
     "create_goal valid" >:: test_ok;
@@ -91,6 +137,11 @@ let tests =
     "string_of_goals empty list" >:: test_string_of_empty_list;
     "load_goal fields" >:: test_load_goal_fields;
     "load_goal invalid rows" >:: test_load_goal_rejects_bad_rows;
+    "load_goal invalid ID" >:: test_load_goal_rejects_invalid_id;
+    "load_goal invalid target" >:: test_load_goal_rejects_invalid_target;
+    "load_goal invalid contributions" >:: test_load_goal_rejects_invalid_contributions;
+    "multiple goals round trip" >:: test_multiple_goals_round_trip;
+
   ]
 
 let () =

@@ -164,21 +164,45 @@ let parse_contributions text =
          
   
 (** Parse one CSV row into a goal *)
-let load_goal line : (goal,string) result =
+
+(** Parse one CSV row into a goal *)
+let load_goal line : (goal, string) result =
   match String.split_on_char ',' line with
-  | [ id; name; target; deadline; contributions ] -> 
-      let id = int_of_string (String.trim id) in
-      let target = float_of_string (String.trim target) in
-      let contributions = parse_contributions contributions in
-      let deadline =
-        match String.trim deadline with
-        | "" -> None
-        | date -> Some date
-      in
-      let goal = (create_goal ~id:id ~name:name ~target:target ~deadline:deadline) in
-      if Result.is_error goal then Error "Saved goal data is invalid."
-      else
-      let goal = ref (Result.get_ok goal) in
-      List.iter (fun con -> goal := (add_contribution !goal con)) contributions;
-      Ok !goal
+  | [ id; name; target; deadline; contributions ] ->
+      (match int_of_string_opt (String.trim id),
+             float_of_string_opt (String.trim target) with
+       | Some id, Some target ->
+           let deadline =
+             match String.trim deadline with
+             | "" -> Ok None
+             | date ->
+                 (match Transaction.parse_date date with
+                  | Ok _ -> Ok (Some date)
+                  | Error _ -> Error "Invalid deadline")
+           in
+           let parsed_contributions =
+             if String.trim contributions = "" then Ok []
+             else
+               let values = String.split_on_char ';' contributions in
+               let rec parse_values = function
+                 | [] -> Ok []
+                 | value :: rest ->
+                     (match Transaction.parse_amount (String.trim value),
+                            parse_values rest with
+                      | Ok amount, Ok remaining ->
+                          Ok (amount :: remaining)
+                      | Error _, _ | _, Error _ ->
+                          Error "Invalid contribution")
+               in
+               parse_values values
+           in
+           (match deadline, parsed_contributions with
+            | Ok deadline, Ok contributions ->
+                (match create_goal ~id ~name ~target ~deadline with
+                 | Error message -> Error message
+                 | Ok goal ->
+                     Ok (List.fold_left add_contribution goal contributions))
+            | Error message, _ | _, Error message -> Error message)
+       | None, _ -> Error "Invalid goal ID"
+       | _, None -> Error "Invalid goal target")
   | _ -> Error "Saved goal data is invalid."

@@ -113,6 +113,9 @@ let warning_badge = function
   | B.At_limit -> ("At limit", "pill-warning pill-over")
   | B.Over_limit -> ("Over limit", "pill-warning pill-over")
 
+(** [render_dashboard ()] updates the dashboard with financial summaries,
+    category spending breakdowns, monthly spending trends, and budget statuses
+    for the selected reporting period. *)
 let render_dashboard () =
   let period = current_period () in
   let raw_anchor = value "analytics-anchor" in
@@ -214,8 +217,8 @@ let render_dashboard () =
             append bg_box item)
           b_items
 
-(* Reset the transaction form after editing or cancelling. *)
-let reset_transaction_edit () =
+(** [render_transactions ()] displays transactions matching the current
+    search query and filters, with options to edit or delete them. *)let reset_transaction_edit () =
   editing_tx := None;
   text (element "tx-submit") "Add Transaction";
   (element "tx-cancel-edit")##setAttribute
@@ -445,6 +448,8 @@ and render () =
       append container card)
     !goals
 
+(** [save ()] creates a savings goal or updates the goal currently being
+    edited, then saves the updated goals for the current profile. *)
 let save () =
   match T.parse_amount (value "goal-target") with
   | Error error -> message error
@@ -470,6 +475,8 @@ let save () =
           apply result;
           save_current_profile (S.string_of_goals !goals))
 
+(** [add_quick_tx ()] creates a transaction from the transaction form or
+    updates the transaction currently being edited. *)
 let add_quick_tx () =
   match
     ( T.parse_amount (value "tx-amount"),
@@ -579,6 +586,8 @@ and render_profiles () =
         append container b)
       !profiles
 
+(** [create_profile name] creates and saves a new profile with the given
+    name, then opens it if the name is valid and not already in use. *)
 let create_profile name =
   let clean_name = String.trim name in
   if clean_name = "" then

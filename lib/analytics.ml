@@ -30,8 +30,9 @@ let sum_by_type tx_type transactions =
     (fun acc t -> if t.transaction_type = tx_type then acc +. t.amount else acc)
     0.0 transactions
 
-(* Compute total income, expenses, and remaining balance. *)
-let compute_overview transactions =
+(** [compute_overview transactions] calculates the total income, total
+    expenses, and remaining balance for [transactions]. *)
+  let compute_overview transactions =
   let total_income = sum_by_type Income transactions in
   let total_expenses = sum_by_type Expense transactions in
   let remaining_balance = total_income -. total_expenses in
