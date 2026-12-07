@@ -10,14 +10,14 @@ let sample_transaction id amount description category typ =
   create_transaction id amount "2026-11-20"
     description category typ
 
-(** Checks adding a transaction and rejecting duplicate IDs. *)
+(** Creates a Groceries expense transaction with ID 1 and adds it to an empty transaction list. Checks that the transaction is successfully added and that the list contains exactly one transaction. Attempts to add the same transaction again and expects an error because duplicate transaction IDs are not allowed. *)
 let test_add_transaction () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let transactions = expect_ok (add_transaction t1 []) in
   assert (List.length transactions = 1);
   assert (Result.is_error (add_transaction t1 transactions))
 
-(** Checks listing transactions and looking up by ID. *)
+(** Creates a Groceries expense and a Salary income transaction. Checks that get_transactions returns both transactions, that get_transaction successfully finds the transaction with ID 1, and that searching for nonexistent ID 3 returns None. *)
 let test_view_transactions () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Salary" "Work" Income in
@@ -26,7 +26,7 @@ let test_view_transactions () =
   assert (get_transaction 1 transactions = Some t1);
   assert (get_transaction 3 transactions = None)
 
-(** Checks editing a transaction and rejecting a missing ID. *)
+(** Creates a Groceries expense with ID 1 and edits it to have an amount of $40 and the description "Weekly groceries". Checks that editing preserves the transaction ID, updates the amount, and keeps the list length at one. Also attempts to edit nonexistent ID 99 and expects an error. *)
 let test_edit_transaction () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let updated =
@@ -39,7 +39,7 @@ let test_edit_transaction () =
   assert ((List.hd result).id = 1);
   assert (Result.is_error (edit_transaction 99 updated transactions))
 
-(** Checks deleting a transaction and rejecting a missing ID. *)
+(** Creates a Groceries expense and a Salary income transaction. Deletes the transaction with ID 1 and checks that only one transaction remains and that ID 1 can no longer be found. Attempts to delete nonexistent ID 99 and expects an error. *)
 let test_delete_transaction () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Salary" "Work" Income in
@@ -49,7 +49,7 @@ let test_delete_transaction () =
   assert (get_transaction 1 result = None);
   assert (Result.is_error (delete_transaction 99 transactions))
 
-(** Checks single and combined filters on date, category, and type. *)
+(** Creates three transactions with different dates, categories, and transaction types. Tests filtering by date, category, and type individually, checking that the correct number of transactions is returned. Also tests combined filters, verifying that filtering for Food expenses returns two transactions and filtering for Food transactions on November 20 returns one transaction. *)
 let test_filters () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Salary" "Work" Income in
@@ -74,7 +74,7 @@ let test_filters () =
   in
   assert (List.length dated = 1)
 
-(** Checks description search matching and empty search. *)
+(** Creates a Groceries expense and a Monthly salary income transaction. Tests description searching with lowercase, partial, and uppercase search terms. Checks that "grocer" and "SALARY" each return one matching transaction, that "grocery" returns no matches because it does not match the stored description, and that an empty search returns both transactions. *)
 let test_search_transactions () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Monthly salary" "Work" Income in
@@ -85,7 +85,7 @@ let test_search_transactions () =
   assert (List.length (search_transactions "SALARY" transactions) = 1);
   assert (List.length (search_transactions "" transactions) = 2)
 
-(** Checks amount, type, text, and date parsers on valid and bad inputs. *)
+(** Tests the transaction input parsers with both valid and invalid values. Checks that a valid amount is parsed correctly and that negative and nonnumeric amounts are rejected. Checks that income and expense transaction types are recognized while an invalid type is rejected. Also checks that valid descriptions are accepted, empty descriptions are rejected, valid leap-year dates are accepted, and impossible leap-year dates are rejected. *)
 let test_parsing () =
   assert (parse_amount "25.50" = Ok 25.50);
   assert (Result.is_error (parse_amount "-5"));
@@ -98,7 +98,7 @@ let test_parsing () =
   assert (parse_date "2024-02-29" = Ok "2024-02-29");
   assert (Result.is_error (parse_date "2025-02-29"))
 
-(** Checks [next_transaction_id] on empty and non-empty lists. *)
+(** Tests next_transaction_id with an empty list, a list containing ID 1, and a list containing IDs 1 and 3. Expects the next available IDs to be 1, 2, and 4, respectively, based on the highest existing transaction ID. *)
 let test_next_transaction_id () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 3 100. "Salary" "Work" Income in
@@ -113,7 +113,7 @@ module Budget = Spendwise.Budget
 let november_food_budget limit =
   expect_ok (Budget.create_budget ~month:"2026-11" ~category:"Food" ~limit)
 
-(** Checks budget getters and invalid month, category, or limit inputs. *)
+	(** Creates a November 2026 Food budget with a $100 limit. Checks that the month, category, and limit getters return the expected values. Then attempts to create budgets with an invalid month, a whitespace-only category, and a zero limit. Expects all invalid budget creations to return errors. *)
 let test_budget_validation () =
   let budget = november_food_budget 100. in
   assert (Budget.month budget = "2026-11");
@@ -126,7 +126,7 @@ let test_budget_validation () =
   assert (Result.is_error
     (Budget.create_budget ~month:"2026-11" ~category:"Food" ~limit:0.))
 
-(** Checks budget lookup, duplicates, and storing multiple budgets. *)
+	(** Creates and adds a November 2026 Food budget, then checks that it can be retrieved using a lowercase category name. Attempts to add another budget for the same month and category with different capitalization and expects a duplicate error. Adds a December Food budget and a November Transport budget, then checks that all three budgets are stored and can be retrieved using their respective month and category combinations. *)
 let test_add_and_get_budgets () =
   let november_food = november_food_budget 100. in
   let budgets = expect_ok (Budget.add_budget november_food []) in
@@ -153,7 +153,7 @@ let test_add_and_get_budgets () =
   assert (Budget.get_budget ~month:"2026-11" ~category:"Transport" budgets
     = Some november_transport)
 
-(** Checks editing budget limits, conflicting/missing edits, and deletion. *)
+(** Creates November Food and Transport budgets, then edits the Food budget limit from $100 to $150. Checks that the updated budget can be retrieved and that editing with a conflicting budget or a nonexistent month returns an error. Deletes the Food budget and checks that only the Transport budget remains. Finally, attempts to delete the already deleted Food budget and expects an error. *)
 let test_edit_and_delete_budget () =
   let food = november_food_budget 100. in
   let transport =
@@ -180,7 +180,7 @@ let test_edit_and_delete_budget () =
   assert (Result.is_error
     (Budget.delete_budget ~month:"2026-11" ~category:"Food" remaining))
 
-(** Checks budget spending sums matching expenses by month and category. *)
+	(** Creates a November 2026 Food budget with a $100 limit and five transactions with different dates, categories, and types. Checks that only November Food expenses are included in the budget summary. Excludes income transactions, expenses from December, and expenses in other categories. Expects $50 spent, $50 remaining, and a Below_threshold warning. *)
 let test_budget_summary () =
   let budget = november_food_budget 100. in
   let transactions = [
@@ -195,7 +195,8 @@ let test_budget_summary () =
   assert (summary.remaining = 50.);
   assert (summary.warning = Budget.Below_threshold)
 
-(** Checks warning levels below, at, and above budget thresholds. *)
+
+(** Tests budget summaries with no expenses and with spending at different percentages of a $100 limit. Checks that an empty budget and spending of $79.99 produce Below_threshold, spending of $80 produces Approaching_limit, spending of $100 produces At_limit, and spending of $110 produces Over_limit. Also checks that overspending results in a remaining balance of -$10. *)
 let test_budget_warnings () =
   let budget = november_food_budget 100. in
   let summarize_expense amount =
@@ -216,7 +217,7 @@ let test_budget_warnings () =
 
 module Analytics = Spendwise.Analytics
 
-(** Checks income, expense, and balance totals on empty and sample lists. *)
+(** Creates one $500 income transaction and two expense transactions of $120 and $30. Checks that compute_overview calculates total income of $500, total expenses of $150, and a remaining balance of $350. Also checks that an empty transaction list produces zero income, zero expenses, and a zero remaining balance. *)
 let test_analytics_overview () =
   let t1 = sample_transaction 1 500. "Paycheck" "Income" Income in
   let t2 = sample_transaction 2 120. "Groceries" "Food" Expense in
@@ -230,7 +231,7 @@ let test_analytics_overview () =
   assert (empty_ov.total_expenses = 0.);
   assert (empty_ov.remaining_balance = 0.)
 
-(** Checks weekly, monthly, and yearly filters and invalid anchor dates. *)
+(** Creates transactions on November 14, November 20, October 31, and November 20 of the previous year. Tests weekly, monthly, and yearly filtering using November 20, 2026 as the anchor date. Expects two weekly transactions, two monthly transactions, and three yearly transactions. Also checks that an invalid anchor date returns an error. *)
 let test_analytics_periods () =
   let t_in_week = create_transaction 1 20. "2026-11-14" "Snack" "Food" Expense in
   let t_on_anchor = create_transaction 2 40. "2026-11-20" "Dinner" "Food" Expense in
@@ -255,7 +256,8 @@ let test_analytics_periods () =
   assert (Result.is_error
     (Analytics.filter_by_period Analytics.Monthly ~anchor_date:"bad-date" txs))
 
-(** Checks category percentages and monthly expense trend totals. *)
+
+(** Creates Food, Transport, Work income, and Education expense transactions across October and November 2026. Checks that expense_breakdown excludes income, returns two expense categories, and ranks Food first with $75 representing 75% of expenses. Also checks that monthly_spending_trend groups expenses by month and returns $50 for October and $100 for November. *)
 let test_analytics_breakdown_and_trend () =
   let t1 = create_transaction 1 75. "2026-11-05" "Groceries" "Food" Expense in
   let t2 = create_transaction 2 25. "2026-11-10" "Metro" "Transport" Expense in
@@ -273,7 +275,7 @@ let test_analytics_breakdown_and_trend () =
   let trend = Analytics.monthly_spending_trend txs in
   assert (trend = [("2026-10", 50.); ("2026-11", 100.)])
 
-(** Checks period summaries and monthly budget overviews. *)
+(** Creates a $90 Food expense and November and December Food budgets. Tests summarize_period for November 2026, checking that the summary label is "2026-11" and total expenses equal $90. Then tests budget_overview for November and checks that only the November budget is included and that its warning is Approaching_limit because $90 has been spent against a $100 limit. *)
 let test_analytics_summary_and_budgets () =
   let t1 = sample_transaction 1 90. "Groceries" "Food" Expense in
   let b1 = november_food_budget 100. in

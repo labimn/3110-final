@@ -9,6 +9,7 @@ let ok = function
 let make_goal ?(id = 1) ?(name = "A") ?(target = 500.) ?(deadline = None) () =
   (S.create_goal ~id ~name ~target ~deadline)
 
+(* Creates four savings goals with different IDs, names, targets, and deadlines. Expects all four valid goal creations to succeed without errors. *)
 let test_ok _ = 
   ok (S.create_goal ~id:1 ~name:"A" ~target:500. ~deadline:(Some "2025-12-31"));
   ok (S.create_goal ~id:2 ~name:"B" ~target:1000. ~deadline:None);
@@ -34,7 +35,7 @@ let test_round_trip goal =
   let second = Result.get_ok (S.load_goal text) in
   assert_goal_equal first second
 
-(* Verifies that goals with different fields can be serialized and loaded without losing information. *)
+(* Creates four goals with different fields and serializes and reloads each one. Expects the loaded goal to preserve its original ID, name, target, deadline, and contributions. *)
 let test_string_of_goals_round_trip _ =
   let goal = Result.get_ok (S.create_goal ~id:1 ~name:"A" ~target:500. ~deadline:(Some "2025-12-31")) in
   test_round_trip goal;
@@ -45,11 +46,10 @@ let test_string_of_goals_round_trip _ =
   let goal = Result.get_ok (S.create_goal ~id:4 ~name:"D" ~target:100. ~deadline:(Some "2023-06-30")) in
   test_round_trip goal
 
-(* Verifies that serializing an empty goal list produces an empty string. *)
+(* Serializes an empty goal list. Expects the result to be an empty string. *)
 let test_string_of_empty_list _ =
   assert_equal "" (S.string_of_goals [])
-
-  (* Verifies that loading valid CSV rows correctly restores goal fields and contributions. *)
+	(* Loads four CSV rows containing different goal fields and contribution histories. Checks that IDs, names, targets, deadlines, and contributions are correctly restored, including goals with no deadline or contributions. *)
 let test_load_goal_fields _ =
   let goal =
     Result.get_ok (S.load_goal "7,A,1200,2028-06-15,1234;250")
@@ -80,14 +80,14 @@ let test_load_goal_fields _ =
   assert_equal (Some "2023-06-30") (S.deadline goal);
   assert_equal [ 0.5; 0.25; 0.25 ] (S.contributions goal)
 
-(* Verifies that rows with missing fields or invalid dates are rejected. *)
+(* Attempts to load a CSV row with missing fields and another row with an invalid date. Expects both rows to return errors. *)
 let test_load_goal_rejects_bad_rows _ =
   assert_bool "wrong number of fields should fail"
     (Result.is_error (S.load_goal "1,B,500"));
   assert_bool "invalid date should fail"
     (Result.is_error (S.load_goal "1,B,500,2025-02-29,"))
 
-(* Verifies that non-numeric and negative goal IDs are rejected. *)
+(* Attempts to load goals with a non-numeric ID and a negative ID. Expects both rows to return errors. *)
 let test_load_goal_rejects_invalid_id _ =
   assert_bool "non-numeric ID should fail"
     (Result.is_error (S.load_goal "abc,A,500,2025-12-31,"));
@@ -95,7 +95,7 @@ let test_load_goal_rejects_invalid_id _ =
   assert_bool "negative ID should fail"
     (Result.is_error (S.load_goal "-1,A,500,2025-12-31,"))
 
-(* Verifies that non-numeric, zero, and negative savings targets are rejected. *)
+(* Attempts to load goals with a non-numeric, zero, and negative target amount. Expects all three rows to return errors. *)
 let test_load_goal_rejects_invalid_target _ =
   assert_bool "non-numeric target should fail"
     (Result.is_error (S.load_goal "1,A,abc,2025-12-31,"));
@@ -113,8 +113,7 @@ let test_load_goal_rejects_invalid_contributions _ =
 
   assert_bool "negative contribution should fail"
     (Result.is_error (S.load_goal "1,A,500,2025-12-31,-100"))
-
-(* Verifies that multiple goals can be serialized and loaded while preserving their order and fields. *)
+(* Attempts to load goals with a non-numeric contribution and a negative contribution. Expects both rows to return errors. *)
 let test_multiple_goals_round_trip _ =
   let goal1 =
     Result.get_ok
