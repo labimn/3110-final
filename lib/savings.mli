@@ -1,7 +1,7 @@
+(** Represents a savings goal. *)
 type goal
-(** Savings goals. Lists passed to this module belong to one user; account
-    selection and persistence are the storage module's responsibility. *)
 
+(** Represents the calculated progress of a savings goal. *)
 type progress = {
   saved : float;
   remaining : float;
@@ -9,30 +9,56 @@ type progress = {
   complete : bool;
 }
 
+(** [create_goal ~id ~name ~target ~deadline] creates a new savings goal
+    using the provided field values.
+    Returns an error if the ID is not positive, the name is empty, the
+    target is invalid, or the deadline is not a valid date. *)
 val create_goal :
   id:int ->
   name:string ->
   target:float ->
   deadline:string option ->
   (goal, string) result
-(** IDs are positive. Names are trimmed and nonempty. Targets must be positive,
-    finite, and in whole cents, at most $90 trillion. Deadlines, when present,
-    are valid YYYY-MM-DD dates. Past deadlines are allowed; a deadline is a
-    planning aid, not a lock. *)
 
+(** [id goal] returns the identifier of [goal]. *)
 val id : goal -> int
+
+(** [name goal] returns the name of [goal]. *)
 val name : goal -> string
+
+(** [target goal] returns the target amount of [goal]. *)
 val target : goal -> float
+
+(** [deadline goal] returns the deadline of [goal], if one exists. *)
 val deadline : goal -> string option
+
+(** [contributions goal] returns the list of contributions made to [goal]. *)
 val contributions : goal -> float list
+
+(** [progress goal] returns the calculated savings progress of [goal],
+    including the saved amount, remaining amount, completion percentage,
+    and whether the goal is complete. *)
 val progress : goal -> progress
 
+(** [add_goal goal goals] adds [goal] to [goals].
+    Returns an error if another goal with the same identifier already
+    exists. New goals start with no contributions. *)
 val add_goal : goal -> goal list -> (goal list, string) result
-(** New goals start with no contributions. IDs must be unique within a list. *)
 
+(** [get_goal id goals] returns the goal with identifier [id],
+    or [None] if no matching goal exists. *)
 val get_goal : int -> goal list -> goal option
+
+(** [next_goal_id goals] returns the next available goal identifier
+    based on the existing goals.
+    Returns an error if a valid identifier cannot be generated. *)
 val next_goal_id : goal list -> (int, string) result
 
+(** [edit_goal id ~name ~target ~deadline goals] updates the goal
+    with identifier [id] using the provided values.
+    Preserves the goal's identifier and contribution history.
+    Returns an error if no matching goal exists or the updated values
+    are invalid. *)
 val edit_goal :
   int ->
   name:string ->
@@ -40,22 +66,28 @@ val edit_goal :
   deadline:string option ->
   goal list ->
   (goal list, string) result
-(** Editing preserves the ID and contribution history. Targets below the saved
-    amount are allowed. Remaining and percent are clamped to 0 and 100. *)
 
+(** [delete_goal id goals] removes the goal with identifier [id]
+    from [goals].
+    Returns an error if no matching goal exists. *)
 val delete_goal : int -> goal list -> (goal list, string) result
 
-val contribute : int -> amount:float -> goal list -> (goal list, string) result
-(** Contributions must be positive and finite; amounts use whole cents and
-    totals above $90 trillion are rejected. Contributions above the target are
-    allowed. No transaction is created or account balance deducted: allocation
-    semantics require team agreement. *)
+(** [contribute id ~amount goals] adds a contribution of [amount]
+    to the goal with identifier [id].
+    Returns an error if the amount is invalid, the contribution exceeds
+    the allowed total, or no matching goal exists. *)
+val contribute :
+  int -> amount:float -> goal list -> (goal list, string) result
 
+(** [add_contribution goal amount] adds [amount] to [goal]'s
+    contribution history and returns the updated goal. *)
 val add_contribution : goal -> float -> goal
-(** Adds a contribution to a goal and returns the updated goal. *)
 
+(** [string_of_goals goals] converts the list of savings goals
+    into a string representation. *)
 val string_of_goals : goal list -> string
-(** Converts the data of the current goals into one string. *)
 
+(** [load_goal s] converts the string representation [s] into
+    a savings goal.
+    Returns an error if the string cannot be parsed into a valid goal. *)
 val load_goal : string -> (goal, string) result
-(** Converts a string into a list of goals. *)
