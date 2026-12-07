@@ -1,25 +1,29 @@
 open OUnit2
 module S = Spendwise.Savings
 
-(* If Error there is a failure *)
+(** Fails if [result] is [Error message]. *)
 let ok = function
   | Ok value -> ()
   | Error message -> assert_failure message
 
+(** Helper to build a goal with test defaults. *)
 let make_goal ?(id = 1) ?(name = "A") ?(target = 500.) ?(deadline = None) () =
   (S.create_goal ~id ~name ~target ~deadline)
 
+(** Checks valid goal creation with and without deadlines. *)
 let test_ok _ = 
   ok (S.create_goal ~id:1 ~name:"A" ~target:500. ~deadline:(Some "2025-12-31"));
   ok (S.create_goal ~id:2 ~name:"B" ~target:1000. ~deadline:None);
   ok (S.create_goal ~id:3 ~name:"C" ~target:1. ~deadline:(Some "2024-01-01"));
   ok (S.create_goal ~id:4 ~name:"D" ~target:100. ~deadline:(Some "2023-06-30"))
 
+(** Checks monetary amounts match within [0.000001]. *)
 let assert_money expected actual =
   assert_bool
     (Printf.sprintf "expected %.2f, got %.2f" expected actual)
     (abs_float (expected -. actual) < 0.000001)
 
+(** Checks that two goals have equal fields and contributions. *)
 let assert_goal_equal expected actual =
   assert_equal (S.id expected) (S.id actual);
   assert_equal (S.name expected) (S.name actual);
@@ -27,6 +31,7 @@ let assert_goal_equal expected actual =
   assert_equal (S.deadline expected) (S.deadline actual);
   assert_equal (S.contributions expected) (S.contributions actual)
 
+(** Serializes [goal], reloads it with [S.load_goal], and checks equality. *)
 let test_round_trip goal =
   let first = goal in
   let second = Result.get_ok (S.create_goal ~id:(S.id first) ~name:(S.name first) ~target:(S.target first) ~deadline:(S.deadline first)) in
@@ -34,6 +39,7 @@ let test_round_trip goal =
   let second = Result.get_ok (S.load_goal text) in
   assert_goal_equal first second
 
+(** Runs round-trip checks across several goals. *)
 let test_string_of_goals_round_trip _ =
   let goal = Result.get_ok (S.create_goal ~id:1 ~name:"A" ~target:500. ~deadline:(Some "2025-12-31")) in
   test_round_trip goal;
@@ -44,9 +50,11 @@ let test_string_of_goals_round_trip _ =
   let goal = Result.get_ok (S.create_goal ~id:4 ~name:"D" ~target:100. ~deadline:(Some "2023-06-30")) in
   test_round_trip goal
 
+(** Checks [S.string_of_goals []] returns "". *)
 let test_string_of_empty_list _ =
   assert_equal "" (S.string_of_goals [])
 
+(** Checks [S.load_goal] on valid rows, empty deadlines, and contributions. *)
 let test_load_goal_fields _ =
   let goal =
     Result.get_ok (S.load_goal "7,A,1200,2028-06-15,1234;250")
@@ -77,14 +85,14 @@ let test_load_goal_fields _ =
   assert_equal (Some "2023-06-30") (S.deadline goal);
   assert_equal [ 0.5; 0.25; 0.25 ] (S.contributions goal)
 
-
+(** Checks [S.load_goal] rejects wrong field counts and bad dates. *)
 let test_load_goal_rejects_bad_rows _ =
   assert_bool "wrong number of fields should fail"
     (Result.is_error (S.load_goal "1,B,500"));
   assert_bool "invalid date should fail"
     (Result.is_error (S.load_goal "1,B,500,2025-02-29,"))
 
-
+(** Checks [S.load_goal] rejects non-numeric and negative IDs. *)
 let test_load_goal_rejects_invalid_id _ =
   assert_bool "non-numeric ID should fail"
     (Result.is_error (S.load_goal "abc,A,500,2025-12-31,"));
@@ -92,6 +100,7 @@ let test_load_goal_rejects_invalid_id _ =
   assert_bool "negative ID should fail"
     (Result.is_error (S.load_goal "-1,A,500,2025-12-31,"))
 
+(** Checks [S.load_goal] rejects non-numeric, zero, and negative targets. *)
 let test_load_goal_rejects_invalid_target _ =
   assert_bool "non-numeric target should fail"
     (Result.is_error (S.load_goal "1,A,abc,2025-12-31,"));
@@ -102,6 +111,7 @@ let test_load_goal_rejects_invalid_target _ =
   assert_bool "negative target should fail"
     (Result.is_error (S.load_goal "1,A,-500,2025-12-31,"))
 
+(** Checks [S.load_goal] rejects non-numeric and negative contributions. *)
 let test_load_goal_rejects_invalid_contributions _ =
   assert_bool "non-numeric contribution should fail"
     (Result.is_error (S.load_goal "1,A,500,2025-12-31,abc"));
@@ -109,6 +119,7 @@ let test_load_goal_rejects_invalid_contributions _ =
   assert_bool "negative contribution should fail"
     (Result.is_error (S.load_goal "1,A,500,2025-12-31,-100"))
 
+(** Checks saving and reloading multiple goals keeps order and data. *)
 let test_multiple_goals_round_trip _ =
   let goal1 =
     Result.get_ok
@@ -124,7 +135,8 @@ let test_multiple_goals_round_trip _ =
   let loaded =
     List.map
       (fun line -> Result.get_ok (S.load_goal line))
-      (String.split_on_char '\n' saved)
+      (String.split_on_char '
+' saved)
   in
   assert_equal 2 (List.length loaded);
   assert_goal_equal goal1 (List.nth loaded 0);
