@@ -1,22 +1,23 @@
-
 open Spendwise.Transaction
 
+(** Unwraps [Ok value] or raises [Failure message]. *)
 let expect_ok = function
   | Ok value -> value
   | Error message -> failwith message
 
+(** Builds a transaction on ["2026-11-20"] with the given fields. *)
 let sample_transaction id amount description category typ =
   create_transaction id amount "2026-11-20"
     description category typ
 
-(* Test transaction creation and adding. *)
+(** Checks adding a transaction and rejecting duplicate IDs. *)
 let test_add_transaction () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let transactions = expect_ok (add_transaction t1 []) in
   assert (List.length transactions = 1);
   assert (Result.is_error (add_transaction t1 transactions))
 
-(* Test finding and viewing transactions. *)
+(** Checks listing transactions and looking up by ID. *)
 let test_view_transactions () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Salary" "Work" Income in
@@ -25,7 +26,7 @@ let test_view_transactions () =
   assert (get_transaction 1 transactions = Some t1);
   assert (get_transaction 3 transactions = None)
 
-(* Test editing a transaction. *)
+(** Checks editing a transaction and rejecting a missing ID. *)
 let test_edit_transaction () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let updated =
@@ -38,7 +39,7 @@ let test_edit_transaction () =
   assert ((List.hd result).id = 1);
   assert (Result.is_error (edit_transaction 99 updated transactions))
 
-(* Test deleting a transaction. *)
+(** Checks deleting a transaction and rejecting a missing ID. *)
 let test_delete_transaction () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Salary" "Work" Income in
@@ -48,7 +49,7 @@ let test_delete_transaction () =
   assert (get_transaction 1 result = None);
   assert (Result.is_error (delete_transaction 99 transactions))
 
-(* Test individual filters. *)
+(** Checks single and combined filters on date, category, and type. *)
 let test_filters () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Salary" "Work" Income in
@@ -73,7 +74,7 @@ let test_filters () =
   in
   assert (List.length dated = 1)
 
-(* Test searching descriptions. *)
+(** Checks description search matching and empty search. *)
 let test_search_transactions () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 2 100. "Monthly salary" "Work" Income in
@@ -84,7 +85,7 @@ let test_search_transactions () =
   assert (List.length (search_transactions "SALARY" transactions) = 1);
   assert (List.length (search_transactions "" transactions) = 2)
 
-(* Test input parsing. *)
+(** Checks amount, type, text, and date parsers on valid and bad inputs. *)
 let test_parsing () =
   assert (parse_amount "25.50" = Ok 25.50);
   assert (Result.is_error (parse_amount "-5"));
@@ -97,6 +98,7 @@ let test_parsing () =
   assert (parse_date "2024-02-29" = Ok "2024-02-29");
   assert (Result.is_error (parse_date "2025-02-29"))
 
+(** Checks [next_transaction_id] on empty and non-empty lists. *)
 let test_next_transaction_id () =
   let t1 = sample_transaction 1 25.50 "Groceries" "Food" Expense in
   let t2 = sample_transaction 3 100. "Salary" "Work" Income in
@@ -107,10 +109,11 @@ let test_next_transaction_id () =
 
 module Budget = Spendwise.Budget
 
+(** Builds a 2026-11 Food budget with [limit]. *)
 let november_food_budget limit =
   expect_ok (Budget.create_budget ~month:"2026-11" ~category:"Food" ~limit)
 
-(* Test budget creation and input validation. *)
+(** Checks budget getters and invalid month, category, or limit inputs. *)
 let test_budget_validation () =
   let budget = november_food_budget 100. in
   assert (Budget.month budget = "2026-11");
@@ -123,7 +126,7 @@ let test_budget_validation () =
   assert (Result.is_error
     (Budget.create_budget ~month:"2026-11" ~category:"Food" ~limit:0.))
 
-(* Test lookup and uniqueness by month and category. *)
+(** Checks budget lookup, duplicates, and storing multiple budgets. *)
 let test_add_and_get_budgets () =
   let november_food = november_food_budget 100. in
   let budgets = expect_ok (Budget.add_budget november_food []) in
@@ -150,7 +153,7 @@ let test_add_and_get_budgets () =
   assert (Budget.get_budget ~month:"2026-11" ~category:"Transport" budgets
     = Some november_transport)
 
-(* Test updating a limit, rejecting a conflict, and deleting a budget. *)
+(** Checks editing budget limits, conflicting/missing edits, and deletion. *)
 let test_edit_and_delete_budget () =
   let food = november_food_budget 100. in
   let transport =
@@ -177,7 +180,7 @@ let test_edit_and_delete_budget () =
   assert (Result.is_error
     (Budget.delete_budget ~month:"2026-11" ~category:"Food" remaining))
 
-(* Count matching expenses across days, using case-insensitive categories. *)
+(** Checks budget spending sums matching expenses by month and category. *)
 let test_budget_summary () =
   let budget = november_food_budget 100. in
   let transactions = [
@@ -192,7 +195,7 @@ let test_budget_summary () =
   assert (summary.remaining = 50.);
   assert (summary.warning = Budget.Below_threshold)
 
-(* Check spending below, at, and above each warning boundary. *)
+(** Checks warning levels below, at, and above budget thresholds. *)
 let test_budget_warnings () =
   let budget = november_food_budget 100. in
   let summarize_expense amount =
@@ -213,7 +216,7 @@ let test_budget_warnings () =
 
 module Analytics = Spendwise.Analytics
 
-(* Test overall income, expenses, and balance calculation. *)
+(** Checks income, expense, and balance totals on empty and sample lists. *)
 let test_analytics_overview () =
   let t1 = sample_transaction 1 500. "Paycheck" "Income" Income in
   let t2 = sample_transaction 2 120. "Groceries" "Food" Expense in
@@ -227,7 +230,7 @@ let test_analytics_overview () =
   assert (empty_ov.total_expenses = 0.);
   assert (empty_ov.remaining_balance = 0.)
 
-(* Test weekly, monthly, and yearly period filtering. *)
+(** Checks weekly, monthly, and yearly filters and invalid anchor dates. *)
 let test_analytics_periods () =
   let t_in_week = create_transaction 1 20. "2026-11-14" "Snack" "Food" Expense in
   let t_on_anchor = create_transaction 2 40. "2026-11-20" "Dinner" "Food" Expense in
@@ -252,7 +255,7 @@ let test_analytics_periods () =
   assert (Result.is_error
     (Analytics.filter_by_period Analytics.Monthly ~anchor_date:"bad-date" txs))
 
-(* Test category breakdown percentages, sorting, and monthly trend. *)
+(** Checks category percentages and monthly expense trend totals. *)
 let test_analytics_breakdown_and_trend () =
   let t1 = create_transaction 1 75. "2026-11-05" "Groceries" "Food" Expense in
   let t2 = create_transaction 2 25. "2026-11-10" "Metro" "Transport" Expense in
@@ -270,7 +273,7 @@ let test_analytics_breakdown_and_trend () =
   let trend = Analytics.monthly_spending_trend txs in
   assert (trend = [("2026-10", 50.); ("2026-11", 100.)])
 
-(* Test period summary and budget overview integration. *)
+(** Checks period summaries and monthly budget overviews. *)
 let test_analytics_summary_and_budgets () =
   let t1 = sample_transaction 1 90. "Groceries" "Food" Expense in
   let b1 = november_food_budget 100. in

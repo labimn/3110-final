@@ -2,26 +2,34 @@ open OUnit2
 module T = Spendwise.Transaction
 module S = Spendwise.Savings
 
+(** Fails with [message] on [Error], otherwise returns the inner value. *)
 let ok = function Ok value -> value | Error message -> assert_failure message
+
+(** Fails unless [result] is [Error _]. *)
 let error result = assert_bool "expected an error" (Result.is_error result)
 
+(** Checks two floats are within [0.000001] of each other. *)
 let money expected actual =
   assert_equal
     ~cmp:(fun a b -> abs_float (a -. b) < 0.000001)
     ~printer:string_of_float expected actual(* Verifies that incorrectly formatted, impossible, and invalid leap-year dates are rejected. *)
 
 
+(** Builds a savings goal with optional overrides for testing. *)
 let goal ?(id = 1) ?(name = "Vacation") ?(target = 1000.) ?(deadline = None) ()
     =
   ok (S.create_goal ~id ~name ~target ~deadline)
 
+(** Returns the goal with [id] from [goals] or fails the test. *)
 let find id goals =
   match S.get_goal id goals with
   | Some value -> value
   | None -> assert_failure "missing goal"
 
+(** Wraps [f] in an OUnit test named [name]. *)
 let case name f = name >:: fun _ -> f ()
 
+(** Checks transaction parsers on valid inputs, whitespace, and bad inputs. *)
 let parser_tests =
   List.map
     (fun input ->
@@ -82,6 +90,7 @@ let parser_tests =
           error (T.parse_transaction_type " "));
     ]
 
+(** Checks goal creation, contributions, progress clamping, edits, and deletes. *)
 let savings_tests =
   [
     (* Verifies that new goals have the correct initial values and start with no contributions. *)
@@ -227,6 +236,7 @@ let savings_tests =
         money 75. p.percent);
   ]
 
+(** Checks transaction edits/deletes on budgets and keeps savings out of expenses. *)
 let integration_tests =
   [
     (* Verifies that budget summaries update correctly when transactions are edited or deleted. *)
